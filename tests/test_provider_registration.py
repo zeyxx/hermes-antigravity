@@ -1,3 +1,4 @@
+import re
 import sys
 
 # Ensure Hermes agent is in sys.path dynamically
@@ -66,26 +67,75 @@ def test_antigravity_skips_models_health_probe():
     assert profile.supports_health_check is False
 
 
+_PLUGIN_ENV_PREFIXES = ("ANTIGRAVITY_", "GOOGLE_OAUTH_TOKEN")
+_ENV_READ_PATTERNS = (
+    re.compile(r"""os\.environ\.get\(\s*["']([A-Z][A-Z0-9_]*)["']"""),
+    re.compile(r"""os\.environ\[\s*["']([A-Z][A-Z0-9_]*)["']\s*\]"""),
+    re.compile(r"""os\.getenv\(\s*["']([A-Z][A-Z0-9_]*)["']"""),
+)
+
+
+def _repo_root() -> Path:
+    return Path(__file__).resolve().parent.parent
+
+
+def _repo_plugin_profile():
+    """Load the profile from the repo tree, never from the installed copy.
+
+    The core resolves ``antigravity`` to whatever plugin is installed under
+    ``$HERMES_HOME/plugins/model-providers/``; a stale install would make this
+    test assert the wrong artifact. Load the repo ``__init__.py`` as a package
+    (relative imports need the package context) and read its profile object.
+    """
+    import importlib.util
+    import sys
+
+    repo = _repo_root()
+    pkg = "antigravity_repo_under_test"
+    sys.modules.pop(pkg, None)
+    spec = importlib.util.spec_from_file_location(
+        pkg, repo / "__init__.py", submodule_search_locations=[str(repo)]
+    )
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[pkg] = mod
+    try:
+        spec.loader.exec_module(mod)
+    finally:
+        sys.modules.pop(pkg, None)
+    return mod.antigravity
+
+
+def _plugin_env_reads() -> set[str]:
+    """Every ANTIGRAVITY_*/GOOGLE_OAUTH_TOKEN name the repo code reads."""
+    reads = set()
+    for source in _repo_root().glob("*.py"):
+        if source.name.startswith("test_"):
+            continue
+        text = source.read_text()
+        for pattern in _ENV_READ_PATTERNS:
+            reads.update(pattern.findall(text))
+    return {n for n in reads if n.startswith(_PLUGIN_ENV_PREFIXES)}
+
+
 def test_declared_env_vars_match_what_the_code_reads():
     """Catalog rule 5: declared capabilities must match reality.
 
-    Every env var on the profile must be read by auth.py (no dead
-    declarations like the old ANTIGRAVITY_API_KEY), and every
-    ANTIGRAVITY_*/GOOGLE_OAUTH_TOKEN name the code reads must be declared
-    (no silent reads like the old missing REFRESH_TOKEN/PROJECT_ID pair).
+    Compares the repo-root profile — not the installed copy — against every
+    ANTIGRAVITY_*/GOOGLE_OAUTH_TOKEN name the repo code reads, in any module:
+    a read in quota.py or client.py counts as much as auth.py. The scan also
+    catches os.environ[...] and os.getenv(...), which the auth.py-only regex
+    used to miss.
     """
-    import re
-    from pathlib import Path
-
-    profile = get_provider_profile("antigravity")
+    profile = _repo_plugin_profile()
     assert profile is not None
     declared = set(profile.env_vars)
-
-    source = (Path(__file__).resolve().parent.parent / "auth.py").read_text()
-    read = set(re.findall(r'os\.environ\.get\("([A-Z_]+)"', source))
+    read = _plugin_env_reads()
 
     assert declared == read, (
-        f"declared={sorted(declared)} read={sorted(read)}")
+        f"declared={sorted(declared)} read={sorted(read)} "
+        f"undeclared_reads={sorted(read - declared)} "
+        f"dead_declarations={sorted(declared - read)}")
 
 
 def test_client_imports_as_package_submodule():

@@ -205,12 +205,14 @@ antigravity = AntigravityProfile(
     display_name="Google Antigravity",
     description="Google Antigravity / Cloud Code Assist (Gemini 2.5/3.x, Claude Sonnet)",
     signup_url="https://antigravity.google/",
-    # Every name here is read by the code (auth.py env fallback, OAuth client
-    # override): declaring exactly the read set keeps the manifest honest for
-    # `hermes plugins capabilities` and the catalog entry (rule 5).
+    # Every name here is read by the repo code (auth.py client overrides,
+    # quota.py warning threshold); declaring exactly the read set keeps the
+    # manifest honest for `hermes plugins capabilities` and the catalog entry
+    # (rule 5). The parity test enforces this against the repo root.
     env_vars=(
         "ANTIGRAVITY_CLIENT_ID",
         "ANTIGRAVITY_CLIENT_SECRET",
+        "ANTIGRAVITY_QUOTA_WARN_AT",
     ),
     base_url="https://daily-cloudcode-pa.googleapis.com",
     # NOTE: declared as api_key (not oauth_external) so the core's plugin
