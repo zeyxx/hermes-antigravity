@@ -57,7 +57,8 @@ if os.environ.get("ANTIGRAVITY_TESTS_USE_REAL_HOME") != "1":
             f"{_real_home}. Set ANTIGRAVITY_TESTS_USE_REAL_HOME=1 if that is "
             "really what you want.")
     print(f"HERMES_HOME={_HERMETIC_HOME} (hermetic; removed at exit; "
-          "set ANTIGRAVITY_TESTS_USE_REAL_HOME=1 to use the real home)")
+          "set ANTIGRAVITY_TESTS_USE_REAL_HOME=1 to use the real home)",
+          file=sys.stderr)
     atexit.register(shutil.rmtree, _HERMETIC_HOME, True)
 
 MODULES = (
