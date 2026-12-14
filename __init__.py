@@ -232,7 +232,7 @@ antigravity = AntigravityProfile(
     supports_vision=True,
     supports_vision_tool_messages=True,
     default_max_tokens=65536,
-    default_aux_model="gemini-3.8-flash",
+    default_aux_model="gemini-3.8-flash-tiered",
     # Antigravity's live catalog is authoritative.  Do not merge stale static
     # IDs into the picker when discovery is unavailable or changes upstream.
     fallback_models=(),

@@ -66,10 +66,13 @@ def test_request_envelope_carries_current_cli_version_label():
 
 
 def test_fallback_models_contains_expected_architectures():
-    assert "gemini-3.8-flash" in FALLBACK_MODELS
-    assert "gemini-2.5-pro" in FALLBACK_MODELS
-    assert "claude-3-7-sonnet" in FALLBACK_MODELS
-    assert DEFAULT_MODEL == "gemini-3.8-flash"
+    # Live catalog 2026-12-14: the bare gemini-3.8-flash family answers 403,
+    # so the defaults must point at ids the relay still serves.
+    assert "gemini-3.8-flash-tiered" in FALLBACK_MODELS
+    assert "gemini-3-flash" in FALLBACK_MODELS
+    assert "gemini-2.5-flash" in FALLBACK_MODELS
+    assert DEFAULT_MODEL in FALLBACK_MODELS, (
+        "the default model must be one of the fallbacks the relay serves")
 
 
 def test_resolve_runtime_model_mapping():

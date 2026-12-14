@@ -17,7 +17,7 @@ def test_antigravity_profile_registered():
     assert "google-antigravity" in profile.aliases
     assert "agy" in profile.aliases
     assert profile.supports_vision is True
-    assert profile.default_aux_model == "gemini-3.8-flash"
+    assert profile.default_aux_model == "gemini-3.8-flash-tiered"
 
 
 def test_antigravity_create_client_hook():
