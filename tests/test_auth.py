@@ -598,3 +598,122 @@ def test_resolve_pool_credential_returns_none_when_only_config_rows():
             sys.modules["agent.credential_pool"] = saved
         else:
             sys.modules.pop("agent.credential_pool", None)
+
+
+class _NoTtyStdin:
+    """Minimal stdin stand-in whose isatty() is False (CI, cron, pipes)."""
+
+    def isatty(self) -> bool:
+        return False
+
+    def readline(self) -> str:  # pragma: no cover - input() raises first
+        return ""
+
+
+def _headless_manager():
+    import pathlib
+    import tempfile
+
+    import auth as auth_mod
+    from accounts import AntigravityAccountRegistry
+
+    return auth_mod.AntigravityAuthManager(
+        registry=AntigravityAccountRegistry(
+            registry_path=pathlib.Path(tempfile.mkdtemp()) / "accounts.json"))
+
+
+def test_qr_png_is_written_with_the_vendored_generator():
+    """The QR PNG must decode as a real PNG with no third-party dependency."""
+    import pathlib
+    import tempfile
+
+    import auth as auth_mod
+
+    out = pathlib.Path(tempfile.mkdtemp()) / "qr.png"
+    path = auth_mod._render_qr_png(
+        "https://accounts.google.com/o/oauth2/v2/auth?test=1", out_path=str(out))
+
+    assert path == str(out), f"expected the requested path, got {path!r}"
+    data = out.read_bytes()
+    assert data[:8] == b"\x89PNG\r\n\x1a\n", "PNG signature missing"
+    assert data[12:16] == b"IHDR", "PNG IHDR chunk missing"
+
+
+def test_terminal_qr_prints_half_block_art():
+    """The terminal view must render block art, not fail silently."""
+    import io
+    from contextlib import redirect_stdout
+
+    import auth as auth_mod
+
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        ok = auth_mod._print_terminal_qr("https://example.com")
+
+    assert ok is True
+    out = buf.getvalue()
+    assert "QR CODE" in out, f"missing QR header; got: {out!r}"
+    assert any(ch in out for ch in "█▀▄"), "must contain half/full block characters"
+
+
+def test_headless_login_skips_the_loopback_listener():
+    """Explicit headless mode must not bind 51121 nor open a browser."""
+    import io
+    import os
+    import pathlib
+    import tempfile
+    from contextlib import redirect_stdout
+
+    import auth as auth_mod
+
+    manager = _headless_manager()
+    qr_out = pathlib.Path(tempfile.mkdtemp()) / "qr.png"
+    buf = io.StringIO()
+    with patch.dict(os.environ, {
+            "ANTIGRAVITY_HEADLESS": "1",
+            "ANTIGRAVITY_QR_OUT": str(qr_out),
+    }), patch.object(auth_mod.sys, "stdin", _NoTtyStdin()), \
+            patch("auth.HTTPServer", side_effect=AssertionError(
+                "headless mode must not start the loopback listener")), \
+            patch("webbrowser.open", side_effect=AssertionError(
+                "headless mode must not open a browser")), \
+            patch("builtins.input", side_effect=EOFError), \
+            redirect_stdout(buf):
+        try:
+            manager.login_interactive()
+        except RuntimeError as exc:
+            assert "cancelled" in str(exc).lower(), f"unexpected error: {exc!r}"
+        else:
+            raise AssertionError("login must end on EOF instead of hanging")
+
+    out = buf.getvalue()
+    assert "Headless / manual mode" in out, f"mode must be announced; got: {out!r}"
+    assert "accounts.google.com" in out, f"copyable URL missing; got: {out!r}"
+    assert "QR CODE" in out, f"terminal QR missing; got: {out!r}"
+    assert qr_out.exists(), "QR PNG was not written to ANTIGRAVITY_QR_OUT"
+
+
+def test_non_tty_without_opt_in_still_refuses():
+    """Rule 12: no TTY and no explicit headless request means fail clean."""
+    import io
+    import os
+    from contextlib import redirect_stdout
+
+    import auth as auth_mod
+
+    manager = _headless_manager()
+    buf = io.StringIO()
+    env = {k: v for k, v in os.environ.items()
+           if k not in ("ANTIGRAVITY_HEADLESS", "ANTIGRAVITY_MANUAL",
+                        "ANTIGRAVITY_AUTH_CODE")}
+    with patch.dict(os.environ, env, clear=True), \
+            patch.object(auth_mod.sys, "stdin", _NoTtyStdin()), \
+            patch("auth.HTTPServer", side_effect=AssertionError(
+                "a refused login must not probe the port")), \
+            redirect_stdout(buf):
+        try:
+            manager.login_interactive()
+        except RuntimeError as exc:
+            assert "interactive terminal" in str(exc), f"unexpected error: {exc!r}"
+        else:
+            raise AssertionError("non-TTY login without opt-in must raise")

@@ -19,6 +19,7 @@ import hashlib
 import json
 import logging
 import os
+import pathlib
 import secrets
 import sys
 import time
@@ -83,6 +84,135 @@ def _is_port_taken(exc: BaseException) -> bool:
         getattr(exc, "errno", None) in (48, 98)
         or getattr(exc, "winerror", None) in (10048, 10013)
     )
+
+
+def _is_headless_requested() -> bool:
+    """True when the caller explicitly asked for the manual/headless flow.
+
+    Explicit only: a non-TTY run with no opt-in must keep failing clean
+    (catalog rule 12) instead of silently switching to a flow that waits on
+    input nobody can provide.
+    """
+    if os.environ.get("ANTIGRAVITY_HEADLESS", "").strip() in ("1", "true", "True"):
+        return True
+    if os.environ.get("ANTIGRAVITY_MANUAL", "").strip() in ("1", "true", "True"):
+        return True
+    return any(a in ("--headless", "--manual") for a in sys.argv[1:])
+
+
+def _cli_arg_value(flag: str) -> str | None:
+    """Value of ``--flag value`` or ``--flag=value`` on the command line."""
+    argv = sys.argv[1:]
+    for i, token in enumerate(argv):
+        if token == flag and i + 1 < len(argv):
+            return argv[i + 1]
+        if token.startswith(flag + "="):
+            return token.split("=", 1)[1]
+    return None
+
+
+def _qr_output_path() -> str:
+    """Destination for the QR PNG: explicit override, else Hermes scratch."""
+    explicit = _cli_arg_value("--qr-out") or os.environ.get("ANTIGRAVITY_QR_OUT")
+    if explicit:
+        return explicit
+    cache = pathlib.Path.home() / ".hermes" / "cache" / "scratch"
+    cache.mkdir(parents=True, exist_ok=True)
+    return str(cache / f"antigravity-oauth-{int(time.time())}.png")
+
+
+def _render_qr_png(url: str, out_path: str | None = None) -> str | None:
+    """Write a QR PNG for ``url`` with the vendored pure-Python generator.
+
+    No third-party dependency and no shelling out: ``_qrgen`` is Project
+    Nayuki's qrcodegen (MIT) vendored in this repo. The URL never leaves the
+    process, so no shortener or image service sees the OAuth state or PKCE
+    challenge. Returns the written path, or None when generation fails — the
+    printed URL is always the canonical artefact.
+    """
+    try:
+        import struct
+        import zlib
+
+        try:
+            from ._qrgen import QrCode
+        except ImportError:
+            from _qrgen import QrCode
+
+        qr = QrCode.encode_text(url, QrCode.Ecc.LOW)
+        size = qr.get_size()
+        scale, border = 8, 4
+        dim = (size + border * 2) * scale
+
+        raw = bytearray()
+        for y in range(dim):
+            raw.append(0)  # PNG row filter: none
+            my = y // scale - border
+            for x in range(dim):
+                mx = x // scale - border
+                dark = 0 <= mx < size and 0 <= my < size and qr.get_module(mx, my)
+                raw.extend(b"\x00\x00\x00" if dark else b"\xff\xff\xff")
+
+        def _chunk(tag: bytes, data: bytes) -> bytes:
+            crc = zlib.crc32(tag + data) & 0xFFFFFFFF
+            return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", crc)
+
+        png = b"\x89PNG\r\n\x1a\n"
+        png += _chunk(b"IHDR", struct.pack(">IIBBBBB", dim, dim, 8, 2, 0, 0, 0))
+        png += _chunk(b"IDAT", zlib.compress(bytes(raw), 9))
+        png += _chunk(b"IEND", b"")
+
+        path = out_path or _qr_output_path()
+        pathlib.Path(path).parent.mkdir(parents=True, exist_ok=True)
+        pathlib.Path(path).write_bytes(png)
+        return path
+    except Exception as exc:  # QR is optional; the URL remains canonical.
+        logger.debug("QR PNG generation failed: %r", exc)
+        return None
+
+
+def _print_terminal_qr(url: str) -> bool:
+    """Print a scannable half-block QR for SSH/headless consoles.
+
+    Half-blocks halve the height (two modules per text row) and one character
+    per module halves the width, so a long OAuth URL stays printable. The PNG
+    file is the primary artefact; this is a convenience view. Returns False
+    when rendering fails — never raises.
+    """
+    try:
+        try:
+            from ._qrgen import QrCode
+        except ImportError:
+            from _qrgen import QrCode
+
+        qr = QrCode.encode_text(url, QrCode.Ecc.LOW)
+        size = qr.get_size()
+        border = 4
+        if size > 80:
+            print("(Terminal QR is dense for a long OAuth URL — "
+                  "scan the PNG or copy the link above.)")
+        print("\n--- QR CODE (scan with your phone) ---")
+        y = -border
+        while y < size + border:
+            row = ""
+            for x in range(-border, size + border):
+                top = 0 <= x < size and 0 <= y < size and qr.get_module(x, y)
+                bottom = 0 <= x < size and 0 <= y + 1 < size and qr.get_module(x, y + 1)
+                if top and bottom:
+                    row += "█"
+                elif top:
+                    row += "▀"
+                elif bottom:
+                    row += "▄"
+                else:
+                    row += " "
+            print(row)
+            y += 2
+        print("--- end QR ---\n")
+        return True
+    except Exception as exc:
+        logger.debug("terminal QR rendering failed: %r", exc)
+        return False
 
 
 REDIRECT_URI = f"http://localhost:{_CALLBACK_PORT}/oauth-callback"
@@ -288,25 +418,33 @@ class AntigravityAuthManager:
         self._persist_credentials()
         return new_access_token
 
-    def login_interactive(self, email_hint: str | None = None) -> dict[str, Any]:
+    def login_interactive(
+        self, email_hint: str | None = None, headless: bool | None = None
+    ) -> dict[str, Any]:
         """Perform interactive OAuth 2.0 PKCE flow.
 
         Args:
             email_hint: Optional email to pre-fill or label the account.
+            headless: Skip the loopback listener and use the copyable-link +
+                pasted-code flow. Defaults to ANTIGRAVITY_HEADLESS /
+                ANTIGRAVITY_MANUAL / `--headless` / `--manual`.
 
         Returns:
             The credentials dict for the newly authenticated account.
 
         Raises:
-            RuntimeError: when there is no interactive terminal to complete
-                the browser flow (cron, gateway, pipes). Unattended runs
-                must fail clean instead of opening a login nobody can finish.
+            RuntimeError: when there is no interactive terminal and headless
+                mode was not explicitly requested (cron, gateway, pipes).
+                Unattended runs must fail clean instead of blocking on input.
         """
-        if not sys.stdin.isatty():
+        if headless is None:
+            headless = _is_headless_requested()
+        if not sys.stdin.isatty() and not headless:
             raise RuntimeError(
                 "Antigravity login needs an interactive terminal "
                 "(no browser flow started). Run `hermes auth add antigravity` "
-                "from a terminal to sign in."
+                "from a terminal to sign in, or set ANTIGRAVITY_HEADLESS=1 for "
+                "the copyable-link + pasted-code flow."
             )
         print(_TOS_WARNING)
         verifier, challenge = generate_pkce()
@@ -327,56 +465,77 @@ class AntigravityAuthManager:
         print("\n=== Antigravity Authentication ===")
         if email_hint:
             print(f"Target account: {email_hint}")
+        if headless:
+            print("Headless / manual mode: open the link below in any browser,")
+            print("then paste the code or the full redirect URL back here.")
+            print("(A headless host never receives the localhost callback.)")
         print(f"Open this URL in your browser to sign in:\n\n{auth_url}\n")
 
-        import webbrowser
-        try:
-            webbrowser.open(auth_url)
-        except Exception:
-            pass
+        # QR stays local: the vendored pure-Python generator encodes the URL
+        # in-process, so no shortener or image service sees the OAuth state or
+        # the PKCE challenge.
+        qr_path = _render_qr_png(auth_url)
+        if qr_path:
+            print(f"QR code (PNG): {qr_path}")
+        _print_terminal_qr(auth_url)
 
-        # Try starting local server
         auth_code = None
         callback_error = None
-        try:
-            server = HTTPServer((_CALLBACK_HOST, _CALLBACK_PORT), _OAuthCallbackHandler)
-            server.timeout = _callback_timeout()
-            server.handle_request()
-            if _OAuthCallbackHandler.auth_code:
-                auth_code = _OAuthCallbackHandler.auth_code
-            server.server_close()
-        except OSError as exc:
-            # Most commonly another Hermes profile is mid-login on the same fixed
-            # port. Say so, instead of reporting a generic callback failure: the
-            # fallback below still works, but only if the user is told why.
-            callback_error = exc
-        except Exception as exc:  # pragma: no cover - defensive
-            callback_error = exc
+        if not headless:
+            import webbrowser
+            try:
+                webbrowser.open(auth_url)
+            except Exception:
+                pass
 
-        if callback_error is not None:
-            if _is_port_taken(callback_error):
-                print(
-                    f"\nPort {_CALLBACK_PORT} is already in use by another "
-                    "process (probably another login session in progress)."
-                )
-                print("Close it, or paste the redirect URL below.")
-            else:
-                print(
-                    "\nThe automatic callback could not start "
-                    f"({callback_error})."
-                )
-                print("Paste the redirect URL below.")
+            # Try starting local server
+            try:
+                server = HTTPServer((_CALLBACK_HOST, _CALLBACK_PORT), _OAuthCallbackHandler)
+                server.timeout = _callback_timeout()
+                server.handle_request()
+                if _OAuthCallbackHandler.auth_code:
+                    auth_code = _OAuthCallbackHandler.auth_code
+                server.server_close()
+            except OSError as exc:
+                # Most commonly another Hermes profile is mid-login on the same fixed
+                # port. Say so, instead of reporting a generic callback failure: the
+                # fallback below still works, but only if the user is told why.
+                callback_error = exc
+            except Exception as exc:  # pragma: no cover - defensive
+                callback_error = exc
+
+            if callback_error is not None:
+                if _is_port_taken(callback_error):
+                    print(
+                        f"\nPort {_CALLBACK_PORT} is already in use by another "
+                        "process (probably another login session in progress)."
+                    )
+                    print("Close it, or paste the redirect URL below.")
+                else:
+                    print(
+                        "\nThe automatic callback could not start "
+                        f"({callback_error})."
+                    )
+                    print("Paste the redirect URL below.")
 
         if not auth_code:
-            if callback_error is None:
+            if not headless and callback_error is None:
                 print("\nThe automatic callback did not work.")
-            print("Copy the full redirect URL from the browser and paste it here.")
-            print("Or paste the authorization code directly.\n")
-            try:
-                auth_code = input("Code or URL: ").strip()
-            except (EOFError, KeyboardInterrupt):
-                print("\nCancelled.")
-                raise RuntimeError("OAuth login cancelled by user")
+            prefilled = (
+                os.environ.get("ANTIGRAVITY_AUTH_CODE", "").strip()
+                or _cli_arg_value("--code")
+                or ""
+            )
+            if prefilled:
+                auth_code = prefilled
+            else:
+                print("Copy the full redirect URL from the browser and paste it here.")
+                print("Or paste the authorization code directly.\n")
+                try:
+                    auth_code = input("Code or URL: ").strip()
+                except (EOFError, KeyboardInterrupt):
+                    print("\nCancelled.")
+                    raise RuntimeError("OAuth login cancelled by user")
             if "code=" in auth_code:
                 parsed = urllib.parse.urlparse(auth_code)
                 auth_code = urllib.parse.parse_qs(parsed.query).get("code", [auth_code])[0]

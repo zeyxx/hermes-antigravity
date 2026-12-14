@@ -170,12 +170,45 @@ python3 ~/.hermes/plugins/model-providers/antigravity/auth.py quota --json
 python3 ~/.hermes/plugins/model-providers/antigravity/auth.py
 ```
 
+### Connexion headless / distante (sans loopback)
+
+Sur un hôte distant, le navigateur de votre portable ne peut jamais joindre le
+callback `localhost:51121` du plugin. Demandez explicitement le flux manuel :
+
+```bash
+ANTIGRAVITY_HEADLESS=1 hermes auth add antigravity
+# ou
+python3 ~/.hermes/plugins/model-providers/antigravity/auth.py login --headless
+```
+
+Le plugin saute alors entièrement le listener loopback : il affiche l'URL
+Google, écrit un PNG de QR code (`ANTIGRAVITY_QR_OUT`, par défaut
+`~/.hermes/cache/scratch/`), affiche le même QR en demi-blocs dans le terminal,
+puis attend le code ou l'URL de redirection complète collée en retour.
+`ANTIGRAVITY_MANUAL=1` est un alias accepté, et `ANTIGRAVITY_AUTH_CODE` (ou
+`--code`) pré-remplit la valeur pour une exécution sans aucune invite.
+
+Le QR est généré dans le processus par une copie vendue de qrcodegen de Project
+Nayuki (`_qrgen.py`, MIT) : aucune dépendance `qrcode`/`Pillow`, aucun binaire
+externe, et **l'URL d'autorisation n'est jamais envoyée à un raccourcisseur ou
+à un service d'images** — le state OAuth et le challenge PKCE restent sur la
+machine.
+
+Les exécutions non interactives restent refusées sauf demande explicite du mode
+headless : `cron`, gateway et les runs avec stdin redirigé échouent
+immédiatement au lieu d'attendre une saisie qui n'arrivera jamais.
+
 ### 3. Variables d'environnement optionnelles
 - `ANTIGRAVITY_ACCESS_TOKEN` : Jeton d'accès Bearer Google.
 - `ANTIGRAVITY_REFRESH_TOKEN` : Jeton de rafraîchissement OAuth.
 - `ANTIGRAVITY_PROJECT_ID` : ID de projet Google Cloud Code Assist.
 - `ANTIGRAVITY_CLIENT_ID` / `ANTIGRAVITY_CLIENT_SECRET` : utiliser votre propre client OAuth
   Google au lieu du client par défaut.
+- `ANTIGRAVITY_HEADLESS` / `ANTIGRAVITY_MANUAL` : `1` utilise le flux de connexion manuel
+  (sans listener loopback).
+- `ANTIGRAVITY_AUTH_CODE` : pré-remplit le code d'autorisation pour une connexion headless
+  non interactive.
+- `ANTIGRAVITY_QR_OUT` : chemin du PNG de QR code écrit pendant la connexion.
 
 ### 4. Sécurité des identifiants
 
@@ -339,6 +372,8 @@ Le reverse-engineering des endpoints Google Cloud Code Assist (`daily-cloudcode-
 Nous avons adapté, réécrit et intégré ces principes d'architecture dans un plugin Python natif `model-provider` pour **Hermes Agent** (`nousresearch/hermes-agent`). Portés à l'identique depuis le source TypeScript : la table de routage public-vers-runtime, l'enveloppe de session/trajectoire, le nettoyage des schémas d'outils, la gestion des thought-signatures pour Gemini 3+, et le protocole de streaming SSE.
 
 C'était le point de départ. Le plugin est aujourd'hui maintenu indépendamment des avancées de pi-antigravity : l'empreinte wire est mesurée contre le CLI officiel, le catalogue de modèles, les quotas et les signaux de retrait sont lus depuis le relay live, et la validation tourne en CI Linux, macOS et Windows. Tout le mérite et notre gratitude pour les recherches initiales sur l'API Cloud Code Assist reviennent à Rahul Arya et aux contributeurs de l'écosystème Pi.
+
+Le QR code de la connexion headless est généré par [`_qrgen.py`](_qrgen.py), une copie vendue et non modifiée de **qrcodegen de Project Nayuki** (MIT, <https://www.nayuki.io/page/qr-code-generator-library>). Le fichier reste identique à l'amont et est exclu du lint/format pour que la provenance reste auditable.
 
 ---
 

@@ -213,6 +213,10 @@ antigravity = AntigravityProfile(
         "ANTIGRAVITY_CLIENT_ID",
         "ANTIGRAVITY_CLIENT_SECRET",
         "ANTIGRAVITY_QUOTA_WARN_AT",
+        "ANTIGRAVITY_HEADLESS",
+        "ANTIGRAVITY_MANUAL",
+        "ANTIGRAVITY_AUTH_CODE",
+        "ANTIGRAVITY_QR_OUT",
     ),
     base_url="https://daily-cloudcode-pa.googleapis.com",
     # NOTE: declared as api_key (not oauth_external) so the core's plugin
