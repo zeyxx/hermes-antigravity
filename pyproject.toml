@@ -38,6 +38,10 @@ antigravity = "hermes_antigravity"
 [tool.ruff]
 line-length = 100
 target-version = "py310"
+# _qrgen.py is Project Nayuki's qrcodegen vendored verbatim (MIT). Keeping it
+# byte-identical to upstream makes provenance auditable; exclude it from lint
+# and formatting instead of rewriting third-party code.
+extend-exclude = ["_qrgen.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W"]
