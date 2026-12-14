@@ -34,6 +34,33 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
+# Hermetic home: the plugin stores accounts in $HERMES_HOME/antigravity-accounts.json
+# and the core credential pool in $HERMES_HOME/auth.json, so a suite run against
+# the developer's real home writes a fake "test@example.com" account into the
+# live credential pool (observed: `hermes auth status antigravity` served that
+# row while no real login existed). Always point HERMES_HOME at a throwaway
+# directory before any test module imports; the managed Python that runs this
+# repo already exports HERMES_HOME=/home/<user>/.hermes, so "unset" is not a
+# usable signal. Opt back in explicitly for the rare real-home diagnostic.
+if os.environ.get("ANTIGRAVITY_TESTS_USE_REAL_HOME") != "1":
+    import atexit
+    import shutil
+    import tempfile
+
+    _HERMETIC_HOME = tempfile.mkdtemp(prefix="hermes-antigravity-tests-")
+    os.environ["HERMES_HOME"] = _HERMETIC_HOME
+    _real_home = Path.home() / ".hermes"
+    if Path(_HERMETIC_HOME).resolve() == _real_home.resolve():
+        raise SystemExit(
+            "refusing to run the suite against the live Hermes home: the fake "
+            "test account would overwrite real credentials in "
+            f"{_real_home}. Set ANTIGRAVITY_TESTS_USE_REAL_HOME=1 if that is "
+            "really what you want.")
+    print(f"HERMES_HOME={_HERMETIC_HOME} (hermetic; removed at exit; "
+          "set ANTIGRAVITY_TESTS_USE_REAL_HOME=1 to use the real home)",
+          file=sys.stderr)
+    atexit.register(shutil.rmtree, _HERMETIC_HOME, True)
+
 MODULES = (
     "tests.test_translator",
     "tests.test_models",
