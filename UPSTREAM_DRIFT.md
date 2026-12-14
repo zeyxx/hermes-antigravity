@@ -93,6 +93,8 @@ column and the checker keeps comparing against it.
 | Plan tier (`paidTier` over `currentTier`) | `planLabel` | `planLabel` | `quota.plan_label` | 0.10.0 | 2026-10-10 |
 | Model retirement tag (`tagTitle`) | `Leaving Soon` | `Leaving Soon` | filtered in `fetch_available_models` | 1.5.0 | 2026-10-10 |
 | Account/tier-unavailable tag (`tagTitle`) | `Unavailable` (e.g. `gemini-4-argon-disabled`, gated behind paid AI Pro) | not observed | filtered in `fetch_available_models` (added 2026-10-23) | 1.5.0 | 2026-10-23 |
+| Model ids served (`fetchAvailableModels`) | Gemini 3.8 tiered + Gemini 4 Hydrogen lineup (`gemini-3.8-flash-tiered`, `gemini-4-hydrogen-low/medium/high/…`, `gemini-3-flash`, `gemini-2.5-flash`) | not tracked (secondary check only) | `DEFAULT_MODEL` + `FALLBACK_MODELS` set to `gemini-3.8-flash-tiered`; discovery stays authoritative | **1.9.0** | 2026-12-14 |
+| `gemini-3.8-flash` / `-low` / `-medium` / `-high` | not served any more | not served | still routed by `MODEL_ROUTING`; a request answers **403 with an HTML error page**, not a JSON error. Unusable as a default until the family is remeasured | **1.9.0** | 2026-12-14 |
 
 ## How the official CLI was measured
 

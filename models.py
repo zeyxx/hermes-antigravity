@@ -59,15 +59,16 @@ def get_user_agent() -> str:
 DEFAULT_USER_AGENT = get_user_agent()
 
 FALLBACK_MODELS: tuple[str, ...] = (
-    "gemini-3.8-flash",
-    "gemini-3.7-flash",
-    "gemini-2.5-pro",
+    # Every entry below was returned by a live fetchAvailableModels on
+    # 2026-12-14. The former gemini-3.8-flash(-low/medium/high) family now
+    # answers 403 with an HTML error page, so it must not be a default.
+    "gemini-3.8-flash-tiered",
+    "gemini-3-flash",
     "gemini-2.5-flash",
-    "claude-3-7-sonnet",
-    "claude-3-5-sonnet",
+    "gemini-4-hydrogen-low",
 )
 
-DEFAULT_MODEL = "gemini-3.8-flash"
+DEFAULT_MODEL = "gemini-3.8-flash-tiered"
 
 ENDPOINT_FALLBACKS: list[str] = [
     "https://daily-cloudcode-pa.googleapis.com",
