@@ -72,6 +72,7 @@ MODULES = (
     "tests.test_provider_registration",
     "tests.test_tls_profile",
     "tests.test_release_gate",
+    "tests.test_probe_agy_acp",
 )
 
 
