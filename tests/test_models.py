@@ -228,15 +228,15 @@ def test_minimum_core_version_is_declared():
 def _tracker_row(tracker, field_prefix):
     """Return the official-CLI and port cells of a tracker row.
 
-    The tracker now has three reference columns: Official CLI (index 0),
-    pi-antigravity (index 1), hermes-antigravity (index 2). The port must
-    track the official CLI, so that is the cell compared against.
+    Current tracker rows have five columns: Field (0), Official CLI (1),
+    hermes-antigravity (2), Since (3), Checked (4). The port tracks the
+    official CLI, so that is the cell compared against.
     """
     for line in tracker.splitlines():
         if line.startswith("|") and field_prefix in line:
             cells = [c.strip() for c in line.strip("|").split("|")]
             if len(cells) >= 4:
-                return cells[1], cells[3]
+                return cells[1], cells[2]
     raise AssertionError(f"tracker row starting with {field_prefix!r} not found")
 
 
