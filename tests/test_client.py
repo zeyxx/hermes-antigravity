@@ -137,7 +137,7 @@ def test_client_chat_completions_non_streaming():
             stream=False,
         )
         assert resp.object == "chat.completion"
-        assert resp.model == "gemini-3.8-flash-low"
+        assert resp.model == "gemini-3.8-flash-tiered"
         assert resp.choices[0].message.role == "assistant"
         assert resp.choices[0].message.content == "Hello world"
         assert resp.choices[0].finish_reason == "stop"
