@@ -68,6 +68,7 @@ Commencer par l'[index de documentation](docs/index.md) : [architecture](docs/ar
 
 - `ANTIGRAVITY_ACP_COMMAND` — binaire du CLI, défaut `agy`.
 - `ANTIGRAVITY_ACP_ARGS` — suffixe d'argv, défaut `acp` (séparé par espaces).
+- `ANTIGRAVITY_ACP_MODE` — mode de session ACP : `default`, `accept-edits`, `auto` ou `plan` (défaut : mode de l'agent).
 
 Le client ACP du core Hermes résout ces variables ; aucun module du plugin ne
 lit `os.environ` directement.
