@@ -14,6 +14,10 @@ jobs:
   tests:
     name: tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    # macOS is weekly-only: GitHub's hosted macOS pool can leave the job queued until it
+    # is dropped, and that blocked every PR merge on 2026-12-17. Linux and Windows gate
+    # every PR; macOS still runs on the Monday cron.
+    if: matrix.os != 'macos-latest' || github.event_name == 'schedule'
     strategy:
       # fail-fast: false so a Windows/macOS failure does not cancel the other
       # OSes — cross-platform validation wants all three results, not the first.
