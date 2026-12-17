@@ -14,6 +14,7 @@ import io
 import json
 import os
 import shlex
+import subprocess
 import sys
 import tempfile
 import threading
@@ -49,6 +50,23 @@ def _fake_args_value() -> str:
     if " " in path:
         path = shlex.quote(path)
     return f"{path} acp"
+
+
+def _pid_alive(pid: int) -> bool:
+    """True when the OS still has this pid. Windows needs tasklist: os.kill(pid, 0) kills."""
+    if os.name == "nt":
+        done = subprocess.run(
+            ["tasklist", "/FI", f"PID eq {pid}", "/NH"],
+            capture_output=True, text=True, timeout=30, check=False,
+        )
+        return str(pid) in (done.stdout or "")
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
 
 
 class _FakeAgy:
@@ -121,11 +139,8 @@ class _FakeAgy:
                 pid = int(entry.name)
             except ValueError:
                 continue
-            try:
-                os.kill(pid, 0)
-            except OSError:
-                continue
-            alive.append(pid)
+            if _pid_alive(pid):
+                alive.append(pid)
         return alive
 
 
