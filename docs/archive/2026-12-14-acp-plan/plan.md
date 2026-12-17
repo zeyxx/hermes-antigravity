@@ -1,5 +1,7 @@
 # Antigravity ACP provider — Implementation Plan (v2, post adversarial review)
 
+> **Status: executed and archived (2026-12-17).** Phase A closed by `docs/decisions/2026-12-16-acp-vs-direct-oauth.md`; Phase B delivered by PR #70 (v1.9.0). Kept for provenance; no longer an active plan.
+
 > This plan records outcomes, proof criteria, dependencies and hard safety gates. Its sequence is a guide; checkboxes track evidence, not permission for external operations.
 
 **Goal:** decide on measured evidence whether the official Antigravity CLI (`agy acp`) can serve as a Hermes provider over the Agent Client Protocol — and only then, if the answer is yes, implement it beside the existing direct-OAuth provider.

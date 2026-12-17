@@ -1,6 +1,6 @@
 # Adversarial reviews — ACP provider plan (2026-12-14)
 
-Three independent, read-only reviewers audited `docs/plans/2026-12-14-antigravity-acp-provider.md` (v1) before any code was written. Their findings forced v2 (same path), which splits the work into a measurement-and-decision phase before implementation.
+Three independent, read-only reviewers audited [`../plan.md`](../plan.md) (v1) before any code was written. Verdicts cite repository paths from before this 2026-12-17 archive move. Their findings forced v2 (same path), which splits the work into a measurement-and-decision phase before implementation.
 
 ## Setup
 

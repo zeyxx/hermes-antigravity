@@ -3,7 +3,7 @@
 **Status:** ACCEPTED — Phase A validated and signed off on 2026-12-16 by Titouan Corneloup (`@zeyxx`), scope: ACP as an opt-in provider (`antigravity-acp`) beside the direct-OAuth default, which stays unchanged; Phase B implementation authorised.
 **Date:** 2026-12-16 · **Author:** hermes (session) · **Issue:** #61
 **Inputs:** `docs/measurements/2026-12-16-agy-acp.md` (6 operator-seated runs, `agy` 1.5.30 → 1.5.32),
-`docs/plans/2026-12-14-antigravity-acp-provider.md` (v2), issue #67 (relay catalogue).
+`docs/archive/2026-12-14-acp-plan/plan.md` (v2), issue #67 (relay catalogue).
 
 ## Question
 
