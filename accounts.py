@@ -375,50 +375,55 @@ class AntigravityAccountRegistry:
         """Remove stale and (optionally) duplicate plugin-owned pool rows.
 
         Stale = no refresh token and no usable access token. Duplicates are
-        detected by normalized email, keeping the most recently used account.
+        detected by normalized email, keeping the most recently used row.
         At least one account is always retained. Only plugin-owned rows
-        (``manual:antigravity_pkce``) are considered.
+        (``manual:antigravity_pkce``) are considered. Selection and removal
+        track the pool's unique row ids, never the email-derived account_id:
+        duplicate rows for one email legitimately share that account_id.
         """
         entries = self._records_with_rows()
-        accounts = [record for _, record in entries]
-        before = len(accounts)
-        stale_ids: set[str] = set()
-        dup_ids: set[str] = set()
+        before = len(entries)
+        stale_row_ids: set[str] = set()
+        dup_row_ids: set[str] = set()
 
-        for acc in accounts:
+        for row, acc in entries:
             if not acc.has_refresh_token and acc.is_expired:
-                stale_ids.add(acc.account_id)
+                stale_row_ids.add(str(row.id))
 
         if dedup:
-            by_email: dict[str, list[AccountRecord]] = {}
-            for acc in accounts:
-                by_email.setdefault(acc.email, []).append(acc)
+            by_email: dict[str, list[tuple[Any, AccountRecord]]] = {}
+            for row, acc in entries:
+                by_email.setdefault(acc.email, []).append((row, acc))
             for group in by_email.values():
                 if len(group) <= 1:
                     continue
-                ordered = sorted(group, key=lambda a: a.last_used, reverse=True)
-                for acc in ordered[1:]:
-                    dup_ids.add(acc.account_id)
+                ordered = sorted(group, key=lambda pair: pair[1].last_used or 0.0, reverse=True)
+                for row, _ in ordered[1:]:
+                    dup_row_ids.add(str(row.id))
 
-        to_remove = stale_ids | dup_ids
+        to_remove = stale_row_ids | dup_row_ids
 
-        # Never empty the pool: retain at least one account.
-        if to_remove and len(to_remove) >= len(accounts):
-            best = max(accounts, key=lambda a: a.last_used)
-            to_remove.discard(best.account_id)
-        if len(accounts) <= 1:
+        # Never empty the pool: retain at least one row.
+        if to_remove and len(to_remove) >= len(entries):
+            best_row, _ = max(entries, key=lambda pair: pair[1].last_used or 0.0)
+            to_remove.discard(str(best_row.id))
+        if len(entries) <= 1:
             to_remove.clear()
 
-        removed_ids = sorted(to_remove)
-        id_to_email = {a.account_id: a.email for a in accounts}
-        removed_emails = [id_to_email[aid] for aid in removed_ids]
+        removed_rows = [(row, record) for row, record in entries if str(row.id) in to_remove]
+        removed_ids = sorted(record.account_id for _, record in removed_rows)
+        removed_emails = [
+            record.email
+            for _, record in sorted(
+                removed_rows, key=lambda pair: (pair[1].account_id, pair[1].email)
+            )
+        ]
 
         if not dry_run and to_remove:
             pool = _pool()
             # Remove from the highest pool index down so earlier indices stay valid.
             for index, row in reversed(_plugin_entries(pool)):
-                record = _row_to_record(row)
-                if record.account_id in to_remove:
+                if str(row.id) in to_remove:
                     pool.remove_index(index)
             remaining = _plugin_entries(pool)
             if remaining:
@@ -431,8 +436,8 @@ class AntigravityAccountRegistry:
             "removed": len(to_remove),
             "removed_ids": removed_ids,
             "removed_emails": removed_emails,
-            "stale_removed": len(stale_ids & to_remove),
-            "duplicates_removed": len(dup_ids & to_remove),
+            "stale_removed": len(stale_row_ids & to_remove),
+            "duplicates_removed": len(dup_row_ids & to_remove),
             "dry_run": dry_run,
             "dedup": dedup,
         }

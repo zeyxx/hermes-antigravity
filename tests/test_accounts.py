@@ -441,6 +441,40 @@ def test_next_untried_account_skips_account_without_usable_token():
     assert nxt.email == "live@x.com"
 
 
+def test_clean_dedup_keeps_newest_row_for_duplicate_email():
+    """Duplicate rows for one email share account_id; cleanup must remove by row id."""
+    from accounts import _new_row, _pool
+
+    pool = _pool()
+    email = "duplicate@example.com"
+    now = time.time()
+    older = _new_row(
+        email,
+        {"access_token": "old", "refresh_token": "r-old", "expires_at": 9e9},
+        label=f"{email}-oauth-1",
+        created_at=now - 10,
+        last_used=now - 10,
+    )
+    newer = _new_row(
+        email,
+        {"access_token": "new", "refresh_token": "r-new", "expires_at": 9e9},
+        label=f"{email}-oauth-2",
+        created_at=now,
+        last_used=now,
+    )
+    pool.add_entry(older)
+    pool.add_entry(newer)
+    reg = AntigravityAccountRegistry()
+    result = reg.clean(dedup=True)
+    assert result["before"] == 2
+    assert result["after"] == 1
+    assert result["removed"] == 1
+    assert result["duplicates_removed"] == 1
+    kept = reg.get_account(email)
+    assert kept is not None
+    assert kept.credentials["access_token"] == "new"
+
+
 def _reload_hermes_modules():
     """Re-import accounts/auth/models under the current HERMES_HOME.
 
