@@ -103,8 +103,14 @@ else
 fi
 
 # --- what would change ---------------------------------------------------
-FILES="__init__.py models.py client.py accounts.py auth.py acp.py translator.py plugin.yaml pyproject.toml README.md README.fr.md UPSTREAM_DRIFT.md LICENSE"
+FILES="__init__.py acp.py plugin.yaml pyproject.toml README.md README.fr.md LICENSE"
+REMOVED="accounts.py auth.py client.py models.py quota.py translator.py _qrgen.py transport_contract.json UPSTREAM_DRIFT.md"
 changed=0
+for f in $REMOVED; do
+  if [ -e "$DEST/$f" ]; then
+    echo "  - $f (removed direct artifact)"; changed=$((changed+1))
+  fi
+done
 for f in $FILES; do
   src="$REPO_ROOT/$f"
   [ -f "$src" ] || continue
@@ -129,6 +135,9 @@ if [ "$changed" -eq 0 ]; then
 fi
 
 # --- write ---------------------------------------------------------------
+for f in $REMOVED; do
+  rm -f "$DEST/$f"
+done
 for f in $FILES; do
   [ -f "$REPO_ROOT/$f" ] && cp "$REPO_ROOT/$f" "$DEST/$f"
 done

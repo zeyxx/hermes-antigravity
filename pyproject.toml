@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hermes-antigravity"
-version = "2.0.0"
-description = "Google Antigravity / Cloud Code Assist inference provider plugin for Hermes Agent"
+version = "3.0.0"
+description = "Google Antigravity via the official Antigravity CLI (agy acp) - ACP model provider plugin for Hermes Agent"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -38,10 +38,6 @@ antigravity = "hermes_antigravity"
 [tool.ruff]
 line-length = 100
 target-version = "py310"
-# _qrgen.py is Project Nayuki's qrcodegen vendored verbatim (MIT). Keeping it
-# byte-identical to upstream makes provenance auditable; exclude it from lint
-# and formatting instead of rewriting third-party code.
-extend-exclude = ["_qrgen.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W"]
