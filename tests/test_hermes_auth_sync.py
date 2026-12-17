@@ -117,3 +117,34 @@ def test_empty_registry_writes_no_antigravity_provider():
     # Touching an empty registry must not invent credentials.
     assert (root / "auth.json").exists() is False or \
         "antigravity" not in (_read(root).get("providers") or {})
+
+
+def test_remove_account_prunes_its_pool_row_and_resyncs_the_active_one():
+    reg, root = _sandbox_registry()
+    _seed_two(reg)
+    assert reg.remove_account("bob@example.com")
+
+    store = _read(root)
+    assert store["providers"]["antigravity"]["email"] == "alice@example.com"
+    rows = store["credential_pool"]["antigravity"]
+    assert all(r.get("extra", {}).get("email") != "bob@example.com" for r in rows), rows
+    assert any(r.get("access_token") == "ya29.alice" for r in rows), rows
+
+
+def test_remove_last_account_drops_singleton_and_plugin_rows_but_keeps_env_rows():
+    reg, root = _sandbox_registry()
+    reg.add_account(email="solo@example.com", credentials={
+        "access_token": "ya29.solo", "refresh_token": "rt-solo",
+        "expires_at": 9_000_000_000.0, "project_id": "proj-solo"})
+    store = _read(root)
+    store["credential_pool"]["antigravity"].append({
+        "id": "env1", "label": "ANTIGRAVITY_ACCESS_TOKEN", "auth_type": "api_key",
+        "source": "env:ANTIGRAVITY_ACCESS_TOKEN", "access_token": "env-tok",
+    })
+    (Path(root) / "auth.json").write_text(json.dumps(store), encoding="utf-8")
+
+    assert reg.remove_account("solo@example.com")
+    store = _read(root)
+    assert "antigravity" not in (store.get("providers") or {})
+    rows = store["credential_pool"]["antigravity"]
+    assert len(rows) == 1 and rows[0]["source"] == "env:ANTIGRAVITY_ACCESS_TOKEN", rows
