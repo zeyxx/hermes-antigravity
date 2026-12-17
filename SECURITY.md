@@ -12,7 +12,7 @@ and coordinated disclosure follow the report.
 ## Secrets
 
 Never paste OAuth tokens, refresh tokens, or the contents of
-`~/.hermes/auth.json` / `~/.hermes/antigravity-accounts.json` into issues, PRs
+`~/.hermes/auth.json` or any legacy `antigravity-accounts.json` into issues, PRs
 or discussions. Redact harnesses and logs before sharing them.
 
 ## Scope

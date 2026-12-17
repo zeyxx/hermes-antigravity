@@ -120,20 +120,22 @@ option allow proposée par le CLI au lieu du `cancelled` par défaut (comporteme
 - **Tool Calling bidirectionnel** : conversion transparente des déclarations d'outils et des appels de fonction.
 - **Authentification Hybride** :
   - Onboarding de compte via la surface d'authentification Hermes (`hermes auth add antigravity` et `hermes auth remove antigravity`).
-  - Flux interactif Google OAuth 2.0 PKCE avec serveur de callback local (`http://localhost:51121/oauth-callback`) ou saisie manuelle en mode headless.
-  - Rafraîchissement automatique des jetons d'accès avant expiration.
+  - Flux interactif Google OAuth 2.0 PKCE avec serveur de callback local (`http://localhost:51121/oauth-callback`) ou saisie manuelle en mode headless ; exige votre propre client OAuth.
+  - Persistance et rotation des jetons via le pool d'identifiants Hermes (`load_pool` / `PooledCredential`) et `ProviderProfile.refresh_credential` ; le plugin ne conserve aucun fichier de jetons annexe et ne lit ni n'écrit jamais `auth.json` directement.
 - **Intégration native dans `hermes model` & `/model`** :
   - Sélection interactive du provider et du modèle avec configuration persistante dans `~/.hermes/config.yaml`.
   - Commandes auth natives : `hermes auth add antigravity`, `hermes auth list`, `hermes auth status antigravity`, `hermes auth remove antigravity`.
   - **Quota en direct dans le statut** : `hermes auth status antigravity` ajoute le quota restant du compte (plan, groupes agrégés sur les abonnements payants, résumé par modèle en offre gratuite), lu directement depuis Antigravity.
-  - Registre multi-comptes avec migration automatique.
+  - Multi-comptes sur le pool d'identifiants Hermes.
+> **Modèle d'identifiants v2.0.0 (rupture) :** le plugin n'embarque plus et n'utilise plus par défaut le client desktop OAuth Antigravity de Google ; il ne garde plus son propre fichier de comptes. Créez votre propre client OAuth **Desktop app** dans Google Cloud, ajoutez `http://localhost:51121/oauth-callback` comme URI de redirection, et exportez `ANTIGRAVITY_CLIENT_ID` / `ANTIGRAVITY_CLIENT_SECRET` avant la connexion. Les jetons OAuth vivent uniquement dans le pool d'identifiants Hermes (`$HERMES_HOME/auth.json`, géré par le core) ; le plugin y accède exclusivement via les API publiques du pool et les hooks d'auth du provider.
+
 - **Résilience Réseau** : bascule automatique entre les endpoints candidats (`daily-cloudcode-pa.googleapis.com`, `daily-cloudcode-pa.sandbox.googleapis.com`, `cloudcode-pa.googleapis.com`) plus relance avec backoff sur les HTTP 429 transitoires.
 
 ---
 
 ## 📦 Installation & Découverte
 
-> **Statut catalogue :** ce plugin n'est **pas** listé dans le catalogue officiel des providers Hermes Agent de Nous Research (refusé le 2026-10-24 : il présente l'empreinte du client officiel Antigravity de Google, que le catalogue n'accepte pas). Il est distribué uniquement depuis ce dépôt. Instructions d'installation ci-dessous.
+> **Statut catalogue :** ce plugin n'est **pas** listé dans le catalogue officiel des providers Hermes Agent de Nous Research (refusé le 2026-10-24 lorsqu'il embarquait l'empreinte du client officiel Antigravity de Google). La v2.0.0 retire ce client et n'utilise que le pool d'identifiants Hermes ; une nouvelle candidature au catalogue reste soumise à la revue upstream. Instructions d'installation ci-dessous.
 
 ### Prérequis
 
@@ -190,6 +192,22 @@ python3 -c "from providers import get_provider_profile; print(get_provider_profi
 
 ## 🔑 Authentification
 
+### 0. Votre propre client OAuth Google (obligatoire)
+
+Le plugin n'embarque aucun identifiant ni secret OAuth. Dans Google Cloud Console :
+
+1. Créez (ou réutilisez) un projet et activez les API requises.
+2. Créez un client OAuth de type **Desktop app**.
+3. Ajoutez `http://localhost:51121/oauth-callback` comme URI de redirection autorisée.
+4. Exportez l'identifiant/secret dans l'environnement où tourne Hermes :
+
+```bash
+export ANTIGRAVITY_CLIENT_ID="your-client-id.apps.googleusercontent.com"
+export ANTIGRAVITY_CLIENT_SECRET="<your-client-secret>"
+```
+
+Les secrets sont lus via le scope de secrets Hermes (`agent.secret_scope`) ; les valeurs ne sont jamais stockées dans ce dépôt ni dans un fichier du plugin. Sans les deux variables, `hermes auth add antigravity` s'arrête avec une erreur explicite nommant la variable manquante.
+
 ### 1. Déclenchement automatique via `hermes model` (Recommandé)
 Lancez simplement :
 ```bash
@@ -241,48 +259,24 @@ Les exécutions non interactives restent refusées sauf demande explicite du mod
 headless : `cron`, gateway et les runs avec stdin redirigé échouent
 immédiatement au lieu d'attendre une saisie qui n'arrivera jamais.
 
-### 3. Variables d'environnement optionnelles
-- `ANTIGRAVITY_ACCESS_TOKEN` : Jeton d'accès Bearer Google.
-- `ANTIGRAVITY_REFRESH_TOKEN` : Jeton de rafraîchissement OAuth.
-- `ANTIGRAVITY_PROJECT_ID` : ID de projet Google Cloud Code Assist.
-- `ANTIGRAVITY_CLIENT_ID` / `ANTIGRAVITY_CLIENT_SECRET` : utiliser votre propre client OAuth
-  Google au lieu du client par défaut.
+### 3. Variables d'environnement
+- `ANTIGRAVITY_CLIENT_ID` / `ANTIGRAVITY_CLIENT_SECRET` : client OAuth **Desktop app** Google Cloud personnel, **obligatoire**, lu via le scope de secrets Hermes.
 - `ANTIGRAVITY_HEADLESS` / `ANTIGRAVITY_MANUAL` : `1` utilise le flux de connexion manuel
   (sans listener loopback).
 - `ANTIGRAVITY_AUTH_CODE` : pré-remplit le code d'autorisation pour une connexion headless
   non interactive.
 - `ANTIGRAVITY_QR_OUT` : chemin du PNG de QR code écrit pendant la connexion.
+- `ANTIGRAVITY_QUOTA_WARN_AT` : seuil d'avertissement de quota.
 
 ### 4. Sécurité des identifiants
 
-**Le client OAuth par défaut est le client public desktop d'Antigravity de Google, pas un
-secret d'application privé.**
+**Aucun client OAuth n'est embarqué.** Créez votre propre client OAuth Desktop Google Cloud et fournissez `ANTIGRAVITY_CLIENT_ID` / `ANTIGRAVITY_CLIENT_SECRET` ; le plugin ne se présente pas comme le client de Google ni d'un autre éditeur.
 
-Un client OAuth « installed app » ne peut pas garder de secret : le binaire l'embarque, la
-valeur est donc publique par nature et sa seule protection est que Google la considère comme
-non confidentielle. Ce plugin embarque le même identifiant client public que l'application
-Antigravity Desktop officielle, vérifié de façon indépendante contre le CLI officiel
-(cette valeur a aussi été historiquement documentée par
-[`pi-antigravity`](https://github.com/Rahularya01/pi-antigravity) (MIT)).
+- **Les identifiants réellement sensibles sont les jetons, et ils ne sont jamais dans ce dépôt.** `ANTIGRAVITY_REFRESH_TOKEN` est un identifiant de compte vivant : gardez-le hors du contrôle de version, des issues et des logs de discussion.
+- **Les jetons sont stockés par Hermes, pas par le plugin.** Les lignes OAuth vivent dans le pool d'identifiants Hermes (`$HERMES_HOME/auth.json`), écrites et tournées via l'API publique `agent.credential_pool` et `ProviderProfile.refresh_credential`. Le plugin ne garde aucun `antigravity-accounts.json` et ne lit ni n'écrit jamais `auth.json` directement.
+- **Aucune commande d'export de jeton.**
 
-C'est différent d'un secret d'API, et c'est pourquoi un scanner de secrets peut le signaler :
-
-- **La valeur embarquée est publique par conception.** Elle ne donne aucun accès à elle
-  seule — un échange de jeton exige toujours une connexion Google interactive par le
-  propriétaire du compte.
-- **Les identifiants réellement sensibles sont les jetons, et ils ne sont jamais dans ce
-  dépôt.** `ANTIGRAVITY_REFRESH_TOKEN` est un identifiant de compte vivant : gardez-le hors
-  du contrôle de version, des issues et des logs de discussion.
-- **Ne committez pas de vrais jetons.** Les comptes stockés vivent dans
-  `~/.hermes/antigravity-accounts.json`, qui doit rester accessible au seul propriétaire
-  (`chmod 600`).
-- **Préférez votre propre client pour tout ce qui est sensible.** Définissez
-  `ANTIGRAVITY_CLIENT_ID` / `ANTIGRAVITY_CLIENT_SECRET` si vous voulez votre propre quota,
-  votre propre piste d'audit et votre propre surface de révocation.
-
-Si un scanner bloque un push ici, lisez cette section avant de la passer outre : vérifiez que
-la valeur signalée est bien le *client desktop public* embarqué, et non un jeton
-utilisateur. Un push bloqué mérite d'être compris plutôt que forcé.
+Si un scanner signale un jeton dans un log, considérez-le comme vivant et faites-le tourner ; il n'y a aucune valeur client embarquée dans ce dépôt à whitelister.
 
 Scopes OAuth demandés à la connexion :
 
@@ -310,7 +304,7 @@ for profile in work personal; do
 done
 ```
 
-**Chaque profil conserve ses propres comptes.** Le registre de comptes est résolu via le
+**Chaque profil conserve ses propres comptes.** Le pool d'identifiants est résolu via le
 `HERMES_HOME` du profil, donc les identifiants ne fuient jamais entre profils. Connectez-vous
 une fois par profil :
 
@@ -319,17 +313,8 @@ hermes -p work model     # puis sélectionnez Google Antigravity
 hermes -p personal model # puis sélectionnez Google Antigravity
 ```
 
-Si vous *voulez* un seul jeu de comptes Google entre profils, liez plutôt le registre — c'est
-un unique fichier JSON, `chmod 600` :
-
-```bash
-ln -s ~/.hermes/antigravity-accounts.json ~/.hermes/profiles/work/antigravity-accounts.json
-```
-
-> Avant la v1.1.2, tous les profils partageaient `~/.hermes/antigravity-accounts.json` parce
-> que le chemin était codé en dur au lieu d'être résolu via `HERMES_HOME`. Cela ressemblait
-> à un partage fonctionnel et aurait cassé dans l'autre sens dès que le core aurait honoré la
-> variable. Les profils sont isolés par défaut désormais.
+Il n'y a plus de fichier de comptes côté plugin à lier symboliquement : le partage de comptes
+entre profils relève de l'outillage pool/profil du core, pas d'une copie de fichier de jetons.
 
 ---
 

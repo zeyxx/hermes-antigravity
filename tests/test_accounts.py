@@ -314,16 +314,14 @@ class TestAntigravityAccountRegistry:
             reg3 = AntigravityAccountRegistry(registry_path=path)
             assert reg3.account_count == 2
 
-    def test_registry_file_permissions(self):
-        # POSIX mode bits do not exist on Windows (chmod is a no-op there), so
-        # this invariant is only assertable where the OS enforces it.
-        if os.name == "nt":
-            return
+    def test_plugin_writes_no_credential_file(self):
+        """Credentials live only in the core pool; no side file is created."""
         with tempfile.TemporaryDirectory() as tmpdir:
+            path = os.path.join(tmpdir, "registry.json")
             reg, _ = _make_registry(tmpdir)
             reg.add_account(email="alice@example.com", credentials={"access_token": "a"})
-            mode = os.stat(os.path.join(tmpdir, "registry.json")).st_mode
-            assert mode & 0o777 == 0o600
+            assert not os.path.exists(path)
+            assert reg.get_account("alice@example.com") is not None
 
 
 # ── Edge case tests ─────────────────────────────────────────────
@@ -443,6 +441,170 @@ def test_next_untried_account_skips_account_without_usable_token():
     assert nxt.email == "live@x.com"
 
 
+def test_clean_dedup_keeps_newest_row_for_duplicate_email():
+    """Duplicate rows for one email share account_id; cleanup must remove by row id."""
+    from accounts import _new_row, _pool
+
+    pool = _pool()
+    email = "duplicate@example.com"
+    now = time.time()
+    older = _new_row(
+        email,
+        {"access_token": "old", "refresh_token": "r-old", "expires_at": 9e9},
+        label=f"{email}-oauth-1",
+        created_at=now - 10,
+        last_used=now - 10,
+    )
+    newer = _new_row(
+        email,
+        {"access_token": "new", "refresh_token": "r-new", "expires_at": 9e9},
+        label=f"{email}-oauth-2",
+        created_at=now,
+        last_used=now,
+    )
+    pool.add_entry(older)
+    pool.add_entry(newer)
+    reg = AntigravityAccountRegistry()
+    result = reg.clean(dedup=True)
+    assert result["before"] == 2
+    assert result["after"] == 1
+    assert result["removed"] == 1
+    assert result["duplicates_removed"] == 1
+    kept = reg.get_account(email)
+    assert kept is not None
+    assert kept.credentials["access_token"] == "new"
+
+
+def _add_test_row(pool, email, token, *, refresh=None, expires=9e9, last_used=0.0):
+    from accounts import _new_row
+
+    creds = {"access_token": token}
+    if refresh is not None:
+        creds["refresh_token"] = refresh
+    if expires is not None:
+        creds["expires_at"] = expires
+    row = _new_row(
+        email,
+        creds,
+        label=f"{email}-oauth-1",
+        created_at=last_used,
+        last_used=last_used,
+    )
+    pool.add_entry(row)
+    return row
+
+
+def test_clean_stale_row_preserves_healthy_row_with_same_email():
+    from accounts import _pool
+
+    pool = _pool()
+    now = time.time()
+    _add_test_row(pool, "dupe@example.com", "healthy", refresh="r", expires=9e9, last_used=now)
+    _add_test_row(pool, "dupe@example.com", "", refresh=None, expires=now - 100, last_used=now + 100)
+    reg = AntigravityAccountRegistry()
+    result = reg.clean(dedup=False)
+    assert result["before"] == 2
+    assert result["after"] == 1
+    assert result["removed"] == 1
+    assert result["stale_removed"] == 1
+    assert result["duplicates_removed"] == 0
+    kept = reg.get_account("dupe@example.com")
+    assert kept is not None
+    assert kept.credentials["access_token"] == "healthy"
+
+
+def test_clean_all_stale_rows_keeps_most_recent():
+    from accounts import _pool
+
+    pool = _pool()
+    now = time.time()
+    for i, ts in enumerate((1000.0, 3000.0, 2000.0)):
+        _add_test_row(pool, f"stale{i}@example.com", "", refresh=None, expires=now - 100, last_used=ts)
+    reg = AntigravityAccountRegistry()
+    result = reg.clean(dedup=False)
+    assert result["before"] == 3
+    assert result["after"] == 1
+    assert result["removed"] == 2
+    assert result["stale_removed"] == 2
+    kept = reg.get_account()
+    assert kept is not None
+    assert kept.email == "stale1@example.com"
+
+
+def test_clean_dedup_mixed_stale_duplicate_and_usable():
+    from accounts import _pool
+
+    pool = _pool()
+    now = time.time()
+    _add_test_row(pool, "alice@example.com", "alice-old", refresh="r", expires=9e9, last_used=now - 20)
+    _add_test_row(pool, "alice@example.com", "alice-new", refresh="r", expires=9e9, last_used=now)
+    _add_test_row(pool, "bob@example.com", "", refresh=None, expires=now - 100, last_used=now + 100)
+    _add_test_row(pool, "carol@example.com", "carol", refresh="r", expires=9e9, last_used=now - 30)
+    reg = AntigravityAccountRegistry()
+    result = reg.clean(dedup=True)
+    assert result["before"] == 4
+    assert result["after"] == 2
+    assert result["removed"] == 2
+    assert result["duplicates_removed"] == 1
+    assert result["stale_removed"] == 1
+    assert reg.get_account("bob@example.com") is None
+    alice = reg.get_account("alice@example.com")
+    assert alice is not None
+    assert alice.credentials["access_token"] == "alice-new"
+    carol = reg.get_account("carol@example.com")
+    assert carol is not None
+    assert carol.credentials["access_token"] == "carol"
+
+
+def test_clean_dry_run_reports_without_mutating():
+    from accounts import _pool
+
+    pool = _pool()
+    now = time.time()
+    _add_test_row(pool, "dry@example.com", "old", refresh="r", expires=9e9, last_used=now - 10)
+    _add_test_row(pool, "dry@example.com", "new", refresh="r", expires=9e9, last_used=now)
+    reg = AntigravityAccountRegistry()
+    result = reg.clean(dry_run=True, dedup=True)
+    assert result["before"] == 2
+    assert result["after"] == 1
+    assert result["removed"] == 1
+    assert result["duplicates_removed"] == 1
+    assert result["dry_run"] is True
+    assert reg.account_count == 2
+    assert reg.clean(dedup=True)["removed"] == 1
+    assert reg.account_count == 1
+
+
+def test_clean_leaves_non_plugin_rows_untouched():
+    from accounts import _pool
+    from agent.credential_pool import PooledCredential
+
+    pool = _pool()
+    now = time.time()
+    external = PooledCredential(
+        provider="antigravity",
+        id="ext001",
+        label="external",
+        auth_type="api_key",
+        priority=0,
+        source="env:OTHER_TOKEN",
+        access_token="external-token",
+    )
+    pool.add_entry(external)
+    _add_test_row(pool, "plugin-healthy@example.com", "tok", refresh="r", expires=9e9, last_used=now)
+    _add_test_row(pool, "plugin-stale@example.com", "", refresh=None, expires=now - 100, last_used=now + 10)
+    reg = AntigravityAccountRegistry()
+    result = reg.clean(dedup=False)
+    assert result["before"] == 2
+    assert result["after"] == 1
+    assert result["removed"] == 1
+    assert reg.account_count == 1
+    assert any(row.id == "ext001" for row in pool.entries())
+    kept = reg.get_account()
+    assert kept is not None
+    assert kept.email == "plugin-healthy@example.com"
+
+
 def _reload_hermes_modules():
     """Re-import accounts/auth/models under the current HERMES_HOME.
 
@@ -465,29 +627,19 @@ def _reload_hermes_modules():
 
 
 def test_registry_paths_follow_hermes_home():
-    """A profile must keep its accounts with the rest of that profile.
-
-    The registry used to be hardcoded to ~/.hermes, so every Hermes profile
-    silently shared one account store. It looked correct — the accounts were
-    always there — and would have broken the moment the core honoured
-    HERMES_HOME for real.
-    """
+    """The plugin resolves the active Hermes home; the core pool owns auth.json."""
     import os
 
-    # Must NOT live under ~/.hermes: get_default_hermes_root() folds any path there
-    # back to the root, so a sandbox inside it would silently resolve to ~/.hermes
-    # and the assertion would be testing nothing.
     sandbox = _mkdtemp_outside_hermes()
     sandbox.mkdir(parents=True, exist_ok=True)
     previous = os.environ.get("HERMES_HOME")
     os.environ["HERMES_HOME"] = str(sandbox)
     try:
         accounts, auth = _reload_hermes_modules()
-        # resolved live from the environment, not re-read from a hardcoded constant
         assert accounts.HERMES_ROOT == accounts._hermes_home()
         assert accounts.HERMES_ROOT == sandbox
-        assert accounts.DEFAULT_REGISTRY_PATH == sandbox / "antigravity-accounts.json"
-
+        assert not hasattr(accounts, "DEFAULT_REGISTRY_PATH"), (
+            "there must be no plugin-side credential file path")
     finally:
         if previous is None:
             os.environ.pop("HERMES_HOME", None)
@@ -497,33 +649,33 @@ def test_registry_paths_follow_hermes_home():
 
 
 def test_two_hermes_homes_have_separate_registries():
-    """Two distinct Hermes homes must not share an account store.
+    """Two distinct Hermes homes resolve separately, with no plugin file path.
 
-    Note this is about distinct ROOTS, not profiles. The core deliberately folds
-    ~/.hermes/profiles/<name> back to ~/.hermes, so profiles share one root by
-    design; what must not happen is two separate roots colliding.
+    The plugin reads the active HERMES_HOME at call time; the core credential
+    pool then reads auth.json under that home. No plugin-side store is written.
     """
     import os
 
-    def root_for(name):
-        # deliberately outside ~/.hermes: the core normalises anything under it
+    roots = []
+    for name in ("alpha", "beta"):
         root = _mkdtemp_outside_hermes(prefix=f"hermes-home-test-{name}-")
         root.mkdir(parents=True, exist_ok=True)
-        return root
+        roots.append(root)
 
-    def registry_for(root):
-        previous = os.environ.get("HERMES_HOME")
-        os.environ["HERMES_HOME"] = str(root)
-        try:
+    previous = os.environ.get("HERMES_HOME")
+    try:
+        resolved = []
+        for root in roots:
+            os.environ["HERMES_HOME"] = str(root)
             accounts, _ = _reload_hermes_modules()
-            return accounts.DEFAULT_REGISTRY_PATH
-        finally:
-            if previous is None:
-                os.environ.pop("HERMES_HOME", None)
-            else:
-                os.environ["HERMES_HOME"] = previous
-            _reload_hermes_modules()
-
-    a = registry_for(root_for("alpha"))
-    b = registry_for(root_for("beta"))
-    assert a != b, f"two Hermes roots resolved to the same registry: {a}"
+            resolved.append(accounts._hermes_home())
+            assert not hasattr(accounts, "DEFAULT_REGISTRY_PATH")
+        assert resolved[0] == roots[0]
+        assert resolved[1] == roots[1]
+        assert resolved[0] != resolved[1]
+    finally:
+        if previous is None:
+            os.environ.pop("HERMES_HOME", None)
+        else:
+            os.environ["HERMES_HOME"] = previous
+        _reload_hermes_modules()

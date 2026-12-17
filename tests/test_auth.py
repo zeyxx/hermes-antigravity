@@ -27,6 +27,7 @@ class _StubPooledCredential:
     access_token: str = ""
     refresh_token: Any | None = None
     base_url: Any | None = None
+    expires_at: Any | None = None
     expires_at_ms: int | None = None
     extra: dict = field(default_factory=dict)
 
@@ -217,6 +218,51 @@ def test_auth_handler_declines_actions_the_core_owns():
             f"{action} must fall through to the core path")
 
 
+def test_oauth_client_requires_user_configured_env():
+    """Rule 11: no embedded vendor client; credentials come from Hermes routes."""
+    import os
+    from unittest.mock import patch
+
+    import auth as auth_mod
+
+    assert not hasattr(auth_mod, "DEFAULT_CLIENT_ID")
+    assert not hasattr(auth_mod, "DEFAULT_CLIENT_SECRET")
+    with patch.dict(os.environ, {}, clear=True):
+        for name in ("ANTIGRAVITY_CLIENT_ID", "ANTIGRAVITY_CLIENT_SECRET"):
+            try:
+                auth_mod._required_secret(name, "test")
+            except RuntimeError as exc:
+                assert name in str(exc)
+            else:
+                raise AssertionError(f"{name} must be required, never defaulted")
+
+
+def test_refresh_hook_rotates_tokens_without_touching_any_store():
+    """refresh_credential only exchanges the token; the core persists the result."""
+    import os
+    from unittest.mock import patch
+
+    import auth as auth_mod
+
+    class Entry:
+        refresh_token = "old-refresh"
+
+    seen = {}
+
+    def fake_exchange(refresh, cid, csec):
+        seen["args"] = (refresh, cid, csec)
+        return {"access_token": "new-access", "expires_in": 3600}
+
+    env = {"ANTIGRAVITY_CLIENT_ID": "cid", "ANTIGRAVITY_CLIENT_SECRET": "csec"}
+    with patch.dict(os.environ, env), \
+         patch.object(auth_mod, "_exchange_refresh_token", side_effect=fake_exchange):
+        out = auth_mod.antigravity_refresh_credential(Entry())
+    assert seen["args"] == ("old-refresh", "cid", "csec")
+    assert out["access_token"] == "new-access"
+    assert out["refresh_token"] == "old-refresh"
+    assert out["expires_at_ms"] > 0
+
+
 def test_auth_handler_add_writes_one_pooled_row(monkeypatch=None):
     """`hermes auth add antigravity` must fill the pool the status path reads."""
     import sys
@@ -237,7 +283,17 @@ def test_auth_handler_add_writes_one_pooled_row(monkeypatch=None):
 
         def add_entry(self, entry):
             calls["add_entry"] = entry
+            self.added.append(entry)
             return entry
+
+        def move_entry(self, entry_id, index):
+            calls["move_entry"] = (entry_id, index)
+
+        def remove_index(self, index):
+            calls["remove_index"] = index
+
+        def set_extra(self, entry_id, **extra):
+            calls["set_extra"] = (entry_id, extra)
 
     class _PoolModule:
         @staticmethod
@@ -298,7 +354,10 @@ def test_auth_add_warns_about_google_tos_before_login(monkeypatch=None):
     fake.load_pool = lambda *a, **k: MagicMock()
     fake.PooledCredential = _StubPooledCredential
     output = io.StringIO()
-    with patch.dict(sys.modules, {"agent.credential_pool": fake}), \
+    env = {"ANTIGRAVITY_CLIENT_ID": "test-client-id",
+           "ANTIGRAVITY_CLIENT_SECRET": "test-client-secret"}
+    with patch.dict(os.environ, env), \
+         patch.dict(sys.modules, {"agent.credential_pool": fake}), \
          patch.object(sys.stdin, "isatty", return_value=True), \
          patch.object(auth_mod, "AntigravityAccountRegistry", return_value=MagicMock()), \
          patch.object(auth_mod.AntigravityAuthManager, "_load_from_registry"), \
@@ -335,6 +394,8 @@ def test_standalone_login_warns_before_starting_oauth():
         raise StopBeforeOAuth
 
     with patch.object(sys, "argv", ["auth.py", "login"]), \
+         patch.dict(os.environ, {"ANTIGRAVITY_CLIENT_ID": "test-client-id",
+                                 "ANTIGRAVITY_CLIENT_SECRET": "test-client-secret"}), \
          patch.object(sys.stdin, "isatty", return_value=True), \
          patch.object(auth_mod, "AntigravityAccountRegistry", return_value=MagicMock()), \
          patch.object(auth_mod.AntigravityAuthManager, "_load_from_registry"), \
@@ -669,10 +730,11 @@ def test_headless_login_skips_the_loopback_listener():
     manager = _headless_manager()
     qr_out = pathlib.Path(tempfile.mkdtemp()) / "qr.png"
     buf = io.StringIO()
-    with patch.dict(os.environ, {
-            "ANTIGRAVITY_HEADLESS": "1",
-            "ANTIGRAVITY_QR_OUT": str(qr_out),
-    }), patch.object(auth_mod.sys, "stdin", _NoTtyStdin()), \
+    env = {"ANTIGRAVITY_HEADLESS": "1",
+           "ANTIGRAVITY_QR_OUT": str(qr_out),
+           "ANTIGRAVITY_CLIENT_ID": "test-client-id",
+           "ANTIGRAVITY_CLIENT_SECRET": "test-client-secret"}
+    with patch.dict(os.environ, env), patch.object(auth_mod.sys, "stdin", _NoTtyStdin()), \
             patch("auth.HTTPServer", side_effect=AssertionError(
                 "headless mode must not start the loopback listener")), \
             patch("webbrowser.open", side_effect=AssertionError(

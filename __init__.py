@@ -1,10 +1,8 @@
 """Google Antigravity inference provider plugin for Hermes Agent.
 
-Multi-account support: manages multiple Google accounts with automatic
-migration from legacy single-account format.
-
-Native Hermes auth integration: registers with `hermes auth add antigravity`
-and `hermes auth remove antigravity` at plugin load time.
+Credentials live exclusively in Hermes's credential pool; the plugin registers
+`hermes auth add antigravity` through its provider profile and never touches a
+credential file directly.
 """
 from __future__ import annotations
 
@@ -16,7 +14,6 @@ from providers import register_provider
 from providers.base import ProviderProfile
 
 try:
-    from .accounts import AntigravityAccountRegistry
     from .auth import (
         AntigravityAuthManager,
         antigravity_auth_handler,
@@ -26,7 +23,6 @@ try:
     from .client import AntigravityClient
     from .models import fetch_available_models
 except ImportError:
-    from accounts import AntigravityAccountRegistry
     from auth import (
     AntigravityAuthManager,
     antigravity_auth_handler,
@@ -80,56 +76,31 @@ def _resolve_pool_credential(prefer_token: str | None = None) -> Any:
     return None
 
 
-def _registry_account_usable(account: Any) -> bool:
-    """True when the registry holds an account with a usable token."""
-    if account is None:
-        return False
-    creds = getattr(account, "credentials", None)
-    if not isinstance(creds, dict):
-        creds = {}
-    return bool(creds.get("access_token") or creds.get("refresh_token"))
-
-
 class AntigravityProfile(ProviderProfile):
     """Profile for Google Antigravity / Cloud Code Assist."""
 
     def create_client(self, **client_kwargs: Any) -> Any:
-        """Instantiate AntigravityClient, pool row first, registry fallback.
+        """Instantiate AntigravityClient from the leased credential-pool row.
 
         The core leases the pool bearer into ``api_key``; serving that exact
-        row keeps inference on the credential ``auth_handler`` wrote (catalog
-        review). Outside Hermes (no pool) the account registry still serves.
+        row keeps inference on the credential ``auth_handler`` wrote. No
+        plugin-side credential store exists.
         """
         leased = _resolve_pool_credential(
             prefer_token=client_kwargs.get("api_key")
             if isinstance(client_kwargs.get("api_key"), str) else None,
         )
-        if leased is not None:
-            return AntigravityClient(
-                auth_manager=AntigravityAuthManager(credentials=leased))
-        # If the pool was cleared (e.g. logout) and this registry was pool-managed,
-        # drop stale tokens so logout actually disconnects. Skip under tests.
-        import os as _os
-        if not _os.environ.get("PYTEST_CURRENT_TEST"):
-            try:
-                from agent.credential_pool import load_pool
-
-                registry = AntigravityAccountRegistry()
-                if (not load_pool("antigravity").entries()
-                        and registry._data.get("_pool_managed")):
-                    registry._data = {"version": 2, "active_account": None, "accounts": {}, "_pool_managed": True}
-                    registry._save()
-            except Exception:
-                pass
-        registry = AntigravityAccountRegistry()
-        account = registry.get_account()
-        if not _registry_account_usable(account):
+        if leased is None:
             raise RuntimeError(
                 "Antigravity is not authenticated. Run `hermes auth add antigravity` "
                 "to sign in; inference never starts an interactive login."
             )
-        auth_mgr = AntigravityAuthManager(registry=registry)
-        return AntigravityClient(auth_manager=auth_mgr)
+        return AntigravityClient(
+            auth_manager=AntigravityAuthManager(
+                credentials=leased,
+                account_id=leased.get("account_id"),
+            )
+        )
 
     def fetch_models(
         self,
@@ -141,40 +112,18 @@ class AntigravityProfile(ProviderProfile):
         """Fetch only models confirmed by the live Antigravity catalog.
 
         ``api_key`` (the pool bearer the core passes) wins; otherwise lease
-        the pool's selected row; the registry is the standalone fallback.
+        the pool's selected row.
         """
         del base_url
         leased = _resolve_pool_credential(
             prefer_token=api_key if isinstance(api_key, str) else None)
-        if leased is not None:
-            try:
-                return fetch_available_models(
-                    leased["access_token"], leased["project_id"], timeout=timeout)
-            except Exception as exc:
-                logger.debug("fetch_models failed: %s", exc)
-                return []
-        import os as _os
-        if not _os.environ.get("PYTEST_CURRENT_TEST"):
-            try:
-                from agent.credential_pool import load_pool
-
-                registry = AntigravityAccountRegistry()
-                if (not load_pool("antigravity").entries()
-                        and registry._data.get("_pool_managed")):
-                    registry._data = {"version": 2, "active_account": None, "accounts": {}, "_pool_managed": True}
-                    registry._save()
-            except Exception:
-                pass
-        registry = AntigravityAccountRegistry()
-        account = registry.get_account()
-        if not _registry_account_usable(account):
+        if leased is None:
             logger.debug(
-                "fetch_models: no usable account; run `hermes auth add antigravity`")
+                "fetch_models: no usable credential-pool row; run `hermes auth add antigravity`")
             return []
-        auth_mgr = AntigravityAuthManager(registry=registry)
         try:
-            token, project_id = auth_mgr.get_credentials()
-            return fetch_available_models(token, project_id, timeout=timeout)
+            return fetch_available_models(
+                leased["access_token"], leased["project_id"], timeout=timeout)
         except Exception as exc:
             logger.debug("fetch_models failed: %s", exc)
             return []
@@ -219,13 +168,10 @@ antigravity = AntigravityProfile(
         "ANTIGRAVITY_QR_OUT",
     ),
     base_url="https://daily-cloudcode-pa.googleapis.com",
-    # NOTE: declared as api_key (not oauth_external) so the core's plugin
-    # bridge (_register_plugin_provider, api_key/external_process only)
-    # admits this profile into PROVIDER_REGISTRY and the CLI credential
-    # gate. The injected credential is the pool bearer the core leases
-    # (see create_client/fetch_models pool-first); a dedicated
-    # auth_type="oauth_external" hook is requested in the core issue tracker.
-    auth_type="api_key",
+    # OAuth provider with provider-owned auth hooks. The core mirrors OAuth-shaped
+    # plugin profiles into PROVIDER_REGISTRY under the auth_type they declare and
+    # routes `hermes auth add` through auth_handler; no api_key masquerade needed.
+    auth_type="oauth_external",
     # Google exposes no REST /models here (catalog is fetchAvailableModels);
     # opt out of the core's /models health probe instead of 404ing in doctor.
     supports_health_check=False,
