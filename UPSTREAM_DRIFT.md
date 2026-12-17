@@ -95,6 +95,27 @@ column and the checker keeps comparing against it.
 | Account/tier-unavailable tag (`tagTitle`) | `Unavailable` (e.g. `gemini-4-argon-disabled`, gated behind paid AI Pro) | not observed | filtered in `fetch_available_models` (added 2026-10-23) | 1.5.0 | 2026-10-23 |
 | Model ids served (`fetchAvailableModels`) | Gemini 3.8 tiered + Gemini 4 Hydrogen lineup (`gemini-3.8-flash-tiered`, `gemini-4-hydrogen-low/medium/high/…`, `gemini-3-flash`, `gemini-2.5-flash`) | not tracked (secondary check only) | `DEFAULT_MODEL` + `FALLBACK_MODELS` set to `gemini-3.8-flash-tiered`; discovery stays authoritative | **1.9.0** | 2026-12-14 |
 | `gemini-3.8-flash` / `-low` / `-medium` / `-high` | not served any more | not served | still routed by `MODEL_ROUTING`; a request answers **403 with an HTML error page**, not a JSON error. Unusable as a default until the family is remeasured | **1.9.0** | 2026-12-14 |
+| ACP `session/new` model list | 20 ids on 1.5.32 (4 ids on 1.5.30) — moves with the CLI version | not tracked | live `discover_models()` only; `static_models=()`, `fallback_models=()` | **1.9.0** | 2026-12-16 |
+| ACP permission request | `edit` → `session/request_permission`; `execute` (`ls -la`) ran without one | not tracked | core answers `cancelled` (no Hermes seam); the edit fails | **1.9.0** | 2026-12-16 |
+
+## ACP (`agy acp`) — measured 2026-12-16
+
+The official CLI also ships an ACP stdio server, driven by the opt-in `antigravity-acp`
+provider (`acp.py`, requires Hermes core `agent.acp_client` ≥ v0.22.6). Measured with
+`tools/probe_agy_acp.py`; raw runs in `docs/measurements/2026-12-16-agy-acp.md`.
+
+| Field | Observed | Checked |
+|---|---|---|
+| Start command | `agy acp` alone — no flags; newline-delimited JSON-RPC on stdio | 2026-12-16 |
+| CLI versions seen | 1.5.30, then 1.5.32 the same day (the CLI self-updates) | 2026-12-16 |
+| `initialize` / `session/new` | 115–147 ms / 1.03–1.55 s (single samples) | 2026-12-16 |
+| Turn incl. spawn | 2.40–7.96 s; TTFT 2.19–7.90 s (single samples) | 2026-12-16 |
+| `edit` permission | 1 `session/request_permission`; client answered `cancelled` → tool `failed`, file not created | 2026-12-16 |
+| `execute` permission | shell `ls -la` ran to completion with **0** permission requests | 2026-12-16 |
+
+`tools/check_upstream_drift.py` compares only `CLI_VERSION`/`CLI_BUILD` in `models.py`;
+these ACP rows are manual. Not measured yet: the sign-in argv, the unsigned-CLI error,
+non-read shell commands, a client `allow` answer, multi-turn sessions.
 
 ## How the official CLI was measured
 
