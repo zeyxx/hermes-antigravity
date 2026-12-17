@@ -1,8 +1,8 @@
 # Decision record — ACP vs direct-OAuth for the Antigravity provider
 
-**Status:** DRAFT — awaiting operator review and sign-off (see Gate).
+**Status:** ACCEPTED — Phase A validated and signed off on 2026-12-16 by Titouan Corneloup (`@zeyxx`), scope: ACP as an opt-in provider (`antigravity-acp`) beside the direct-OAuth default, which stays unchanged; Phase B implementation authorised.
 **Date:** 2026-12-16 · **Author:** hermes (session) · **Issue:** #61
-**Inputs:** `docs/measurements/2026-12-16-agy-acp.md` (3 operator-seated runs, `agy` 1.5.30 → 1.5.32),
+**Inputs:** `docs/measurements/2026-12-16-agy-acp.md` (6 operator-seated runs, `agy` 1.5.30 → 1.5.32),
 `docs/plans/2026-12-14-antigravity-acp-provider.md` (v2), issue #67 (relay catalogue).
 
 ## Question
@@ -55,8 +55,7 @@ Both paths sit under Google's Antigravity terms and FAQ (`https://antigravity.go
 client's fingerprint over the relay, which the repository's own README already flags as a
 credential/ToS risk. ACP runs the official client as shipped.
 
-*Operator to confirm before publication: whether the incident that motivated #61 (an account
-suspended after using the direct path) is stated here, and in what words.*
+An account was suspended after using the direct path (operator report, December 2026).
 
 This record states facts and risks; it is not a legal reading.
 
@@ -78,7 +77,8 @@ operator records a sign-off.
 
 ## Gate (Phase A → Phase B)
 
-- [x] Measurements recorded for a real account (3 runs, 2 CLI versions).
-- [ ] Operator reviewed this ledger and the losses list.
-- [ ] Terms wording confirmed (including the account-suspension sentence or its removal).
-- [ ] Sign-off recorded — name, date, scope: `____________________`
+- [x] Measurements recorded for a real account (6 operator-seated runs, `agy` 1.5.30 → 1.5.32).
+- [x] Operator reviewed this ledger and the losses list.
+- [x] Terms wording confirmed (the account-suspension sentence above).
+- [x] Sign-off recorded — Titouan Corneloup (`@zeyxx`), 2026-12-16, scope: ACP as opt-in
+      `antigravity-acp` beside the unchanged direct-OAuth default; Phase B authorised.

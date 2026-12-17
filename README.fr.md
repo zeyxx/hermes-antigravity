@@ -27,6 +27,28 @@ Le plugin utilise OAuth Antigravity pour accéder aux modèles d'abonnement en d
 **Provenance :** ce plugin est né comme une adaptation Python de [`pi-antigravity`](https://github.com/Rahularya01/pi-antigravity) par Rahul Arya ([@Rahularya01](https://github.com/Rahularya01)), ré-architecturée en `ProviderProfile` natif Hermes. Il est aujourd'hui maintenu de façon indépendante : son comportement wire est validé directement contre le CLI officiel Antigravity (empreinte mesurée) et le relay Cloud Code Assist live (découverte live des modèles, quotas, tags de retrait) — et non en suivant les avancées de pi-antigravity. pi-antigravity reste crédité ci-dessous comme le projet pionnier du reverse-engineering. Chaque constante wire est suivie dans [`UPSTREAM_DRIFT.md`](UPSTREAM_DRIFT.md), afin qu'une divergence avec la référence mesurée reste visible au lieu d'être silencieuse. Voir [Remerciements & Provenance](#-remerciements--provenance-open-source).
 
 
+## 🧪 Voie ACP — mesurée, pas publiée
+
+Le CLI officiel Antigravity embarque un serveur ACP (`agy acp`). L'offrir à Hermes comme
+provider à côté de celui-ci a été mesuré avant tout code (issue #61) : voir
+[`docs/decisions/2026-12-16-acp-vs-direct-oauth.md`](docs/decisions/2026-12-16-acp-vs-direct-oauth.md)
+et les runs bruts dans [`docs/measurements/2026-12-16-agy-acp.md`](docs/measurements/2026-12-16-agy-acp.md).
+
+Mesuré sur `agy` 1.5.30 → 1.5.32 :
+
+- **Pas de tool calling Hermes.** `agy` garde la boucle d'agent et exécute ses propres outils ;
+  la surface d'outils et le prompt système Hermes ne s'appliquent pas.
+- **Les permissions ne vous sont pas montrées.** Un outil `edit` déclenche
+  `session/request_permission`, auquel le client ACP de Hermes répond `cancelled` sans condition
+  — l'édition échoue en silence. Un `ls -la` shell s'est exécuté sans rien demander.
+- **Un catalogue différent, dépendant de la version.** Ce qu'annonce `session/new` bouge avec la
+  version du CLI (4 ids en 1.5.30, 20 en 1.5.32) et n'est pas le catalogue relay ci-dessus.
+- **Conditions différentes du chemin que ce README dénonce :** ACP pilote le CLI officiel sous
+  votre propre connexion `agy`. Ce n'est pas une autorisation générale ; lisez les conditions
+  Antigravity.
+
+Aucun provider ACP n'est publié. Rien ci-dessus n'est une promesse de support.
+
 ## 🏗️ Architecture
 
 ```text
