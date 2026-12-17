@@ -485,31 +485,33 @@ def test_registry_paths_follow_hermes_home():
 
 
 def test_two_hermes_homes_have_separate_registries():
-    """Two distinct Hermes homes resolve different credential pools.
+    """Two distinct Hermes homes resolve separately, with no plugin file path.
 
-    The plugin never computes its own auth path: it calls the core credential
-    pool, which reads auth.json under the current HERMES_HOME.
+    The plugin reads the active HERMES_HOME at call time; the core credential
+    pool then reads auth.json under that home. No plugin-side store is written.
     """
-    import subprocess
-    import sys
+    import os
 
-    def root_for(name):
+    roots = []
+    for name in ("alpha", "beta"):
         root = _mkdtemp_outside_hermes(prefix=f"hermes-home-test-{name}-")
         root.mkdir(parents=True, exist_ok=True)
-        return root
+        roots.append(root)
 
-    repo = Path(__file__).resolve().parent.parent
-    core = Path.home() / ".hermes" / "hermes-agent"
-    script = (
-        "import sys; sys.path.insert(0, %r); sys.path.insert(0, %r); "
-        "from agent.credential_pool import load_pool; "
-        "print(load_pool('antigravity').provider)" % (str(repo), str(core))
-    )
-    results = []
-    for name in ("alpha", "beta"):
-        root = root_for(name)
-        env = {**__import__("os").environ, "HERMES_HOME": str(root),
-               "PYTHONPATH": f"{repo}:{core}"}
-        out = subprocess.check_output([sys.executable, "-c", script], env=env, text=True).strip()
-        results.append(out)
-    assert results == ["antigravity", "antigravity"]
+    previous = os.environ.get("HERMES_HOME")
+    try:
+        resolved = []
+        for root in roots:
+            os.environ["HERMES_HOME"] = str(root)
+            accounts, _ = _reload_hermes_modules()
+            resolved.append(accounts._hermes_home())
+            assert not hasattr(accounts, "DEFAULT_REGISTRY_PATH")
+        assert resolved[0] == roots[0]
+        assert resolved[1] == roots[1]
+        assert resolved[0] != resolved[1]
+    finally:
+        if previous is None:
+            os.environ.pop("HERMES_HOME", None)
+        else:
+            os.environ["HERMES_HOME"] = previous
+        _reload_hermes_modules()
