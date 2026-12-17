@@ -117,12 +117,9 @@ prompt: an operator gesture, not a test.
 
 ## 🚀 Features
 
-- **Live Model Discovery (30+ models)**:
-  - `gemini-3.8-flash` (recommended for fast agentic coding; auto-routed to the `-low`/`-medium`/`-high` runtime IDs that carry your quota)
-  - `gemini-3.7-flash` / `gemini-3.6-flash` / `gemini-3.5-flash`
-  - `gemini-3.1-pro` / `gemini-2.5-pro`
-  - `gemini-2.5-flash`
-  - `claude-sonnet-4-6` / `claude-opus-4-6-thinking`
+- **Live Model Discovery (no hardcoded catalogue)**:
+  - the picker calls `fetchAvailableModels` live, so served ids follow the account tier; the last measured set and retired ids live in [`UPSTREAM_DRIFT.md`](UPSTREAM_DRIFT.md) — a static list here would go stale;
+  - a retired id can answer 403 with an HTML page rather than JSON — tracked in #67.
 - **Model Routing**: public IDs map to the suffixed runtime IDs Google attributes quota on. Sending a bare public ID returns 429 even with quota remaining — the client routes automatically, per thinking effort.
 - **System prompt as opening turn (#62)**: the Hermes prompt is sent as an opening `user` turn plus a `model: "Understood."` separator instead of `systemInstruction`, because the relay answers `429 RESOURCE_EXHAUSTED` to the prompt inside `systemInstruction` while quota is intact. The text is unchanged. Known limit: a fifth call in a long turn can still 429 (not isolated).
 - **Session Envelope**: stable conversation/trajectory IDs plus request labels on every call, so multi-turn usage is attributed to one session.
@@ -334,14 +331,14 @@ hermes model
 
 ### Direct CLI Invocation (One-Shot)
 ```bash
-hermes -z "Explain this file in one concise sentence" --provider antigravity --model gemini-3.8-flash
+hermes -z "Explain this file in one concise sentence" --provider antigravity --model gemini-3.8-flash-tiered
 ```
 
 ### Persistent Configuration in `~/.hermes/config.yaml`
 ```yaml
 model:
   provider: antigravity
-  default: gemini-3.8-flash
+  default: gemini-3.8-flash-tiered
   reasoning_effort: medium
 ```
 
@@ -380,7 +377,7 @@ and when it was last checked. Tests assert the plugin side, so a relay or CLI ch
 red test rather than a silent degradation — the failure mode behind every real incident in
 this plugin's history (a stale CLI fingerprint, a missing core hook).
 
-`tools/check_upstream_drift.py` additionally cross-checks protocol constants against pi-antigravity's source as a secondary signal. If you change anything against the reference, update that file in the same PR.
+`tools/check_upstream_drift.py` checks the official CLI fingerprint (version + build) against `models.py`; everything else in `UPSTREAM_DRIFT.md` is a dated manual measurement. If you change anything against the reference, update that file in the same PR.
 
 ## 🙏 Acknowledgements & Provenance
 

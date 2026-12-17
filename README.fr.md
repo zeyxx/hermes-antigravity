@@ -103,12 +103,9 @@ prompt : geste opérateur, pas un test.
 
 ## 🚀 Fonctionnalités
 
-- **Modèles découverts dynamiquement (30+ modèles)** :
-  - `gemini-3.8-flash` (recommandé pour le coding agentique rapide ; routé automatiquement vers les IDs runtime `-low`/`-medium`/`-high` qui portent votre quota)
-  - `gemini-3.7-flash` / `gemini-3.6-flash` / `gemini-3.5-flash`
-  - `gemini-3.1-pro` / `gemini-2.5-pro`
-  - `gemini-2.5-flash`
-  - `claude-sonnet-4-6` / `claude-opus-4-6-thinking`
+- **Découverte de modèles en direct (pas de catalogue en dur)** :
+  - le sélecteur interroge `fetchAvailableModels` en direct ; les ids servis suivent le palier du compte et le dernier relevé mesuré (avec les ids retirés) vit dans [`UPSTREAM_DRIFT.md`](UPSTREAM_DRIFT.md) — une liste statique ici se périmerait ;
+  - un id retiré peut répondre 403 avec une page HTML plutôt qu'en JSON — suivi dans #67.
 - **Routage de modèles** : les IDs publics sont convertis vers les IDs runtime suffixés sur lesquels Google impute le quota. Envoyer un ID public nu retourne 429 même avec du quota restant — le client route automatiquement, selon l'effort de réflexion.
 - **Prompt système en premier tour (#62)** : le prompt Hermes part comme premier tour `user` suivi d'un séparateur `model: "Understood."` au lieu de `systemInstruction`, car le relais répond `429 RESOURCE_EXHAUSTED` au prompt placé dans `systemInstruction` alors que le quota est intact. Le texte est inchangé. Limite connue : un cinquième appel dans un long tour peut encore 429 (non isolé).
 - **Enveloppe de session** : IDs de conversation/trajectoire stables plus labels de requête à chaque appel, pour une attribution multi-tours correcte.
@@ -342,14 +339,14 @@ hermes model
 
 ### Lancement direct en ligne de commande
 ```bash
-hermes -z "Explique ce code en une phrase" --provider antigravity --model gemini-3.8-flash
+hermes -z "Explique ce code en une phrase" --provider antigravity --model gemini-3.8-flash-tiered
 ```
 
 ### Configuration persistante dans `~/.hermes/config.yaml`
 ```yaml
 model:
   provider: antigravity
-  default: gemini-3.8-flash
+  default: gemini-3.8-flash-tiered
   reasoning_effort: medium
 ```
 
@@ -388,7 +385,7 @@ une évolution du relay ou du CLI se traduit par un test rouge plutôt que par u
 — le mode de défaillance derrière chaque incident réel dans l'historique de ce plugin (une
 empreinte de CLI périmée, un hook de core manquant).
 
-`tools/check_upstream_drift.py` recoupe en plus les constantes du protocole avec le source pi-antigravity comme signal secondaire. Si vous modifiez quelque chose vis-à-vis de la référence, mettez à jour ce fichier dans la même PR.
+`tools/check_upstream_drift.py` vérifie l'empreinte du CLI officiel (version + build) contre `models.py` ; le reste de `UPSTREAM_DRIFT.md` est une mesure manuelle datée. Si vous modifiez quelque chose vis-à-vis de la référence, mettez à jour ce fichier dans la même PR.
 
 **Vérification automatisée :**
 
