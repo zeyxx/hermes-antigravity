@@ -129,6 +129,27 @@ def main() -> int:
                 "params": {
                     "sessionId": "fake-session-1",
                     "update": {
+                        "sessionUpdate": "tool_call",
+                        "toolCall": {"toolCallId": "call-1", "title": "list files",
+                                     "kind": "read", "status": "pending"},
+                    },
+                },
+            })
+            _send({
+                "jsonrpc": "2.0", "method": "session/update",
+                "params": {
+                    "sessionId": "fake-session-1",
+                    "update": {
+                        "sessionUpdate": "tool_call_update",
+                        "toolCall": {"toolCallId": "call-1", "status": "completed"},
+                    },
+                },
+            })
+            _send({
+                "jsonrpc": "2.0", "method": "session/update",
+                "params": {
+                    "sessionId": "fake-session-1",
+                    "update": {
                         "sessionUpdate": "agent_message_chunk",
                         "content": {"type": "text", "text": "OK"},
                     },

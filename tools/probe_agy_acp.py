@@ -182,6 +182,7 @@ def probe_live(
         "stop_reason": None,
         "reply": "",
         "update_kinds": {},
+        "tool_calls": [],
         "permission_requests": 0,
         "permission_answer": "cancelled",
         "auth_error_code": None,
@@ -222,6 +223,7 @@ def probe_live(
 
     ids = iter(range(1, 1 << 62))
     fs_refused = False
+    tool_calls: dict[str, dict] = {}
 
     def answer_server_request(message: dict) -> None:
         nonlocal fs_refused
@@ -303,6 +305,16 @@ def probe_live(
                 return
             kind = str(update.get("sessionUpdate") or "").strip() or "unknown"
             report["update_kinds"][kind] = report["update_kinds"].get(kind, 0) + 1
+            if kind in ("tool_call", "tool_call_update"):
+                call = update.get("toolCall") if isinstance(update.get("toolCall"), dict) else {}
+                call_id = str(call.get("toolCallId") or update.get("toolCallId") or "").strip()
+                key = call_id or f"call-{len(tool_calls) + 1}"
+                entry = tool_calls.setdefault(
+                    key, {"toolCallId": key, "title": "", "kind": "", "status": ""})
+                for field in ("title", "kind", "status"):
+                    value = call.get(field)
+                    if isinstance(value, str) and value.strip():
+                        entry[field] = _clip(value.strip(), 120)
             if kind in ("agent_message_chunk", "agent_thought_chunk") and not first_chunk:
                 first_chunk.append((time.monotonic() - t2) * 1000)
             content = update.get("content")
@@ -342,6 +354,7 @@ def probe_live(
                     proc.wait(timeout=2)
         finally:
             report["exit_code"] = proc.poll()
+            report["tool_calls"] = [tool_calls[key] for key in sorted(tool_calls)]
             for thread in threads:
                 thread.join(timeout=0.5)
             for line in stderr_tail:

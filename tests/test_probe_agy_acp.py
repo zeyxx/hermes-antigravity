@@ -89,6 +89,9 @@ def test_probe_reports_models_and_timings():
     assert report["turn_s"] >= 0
     assert report["reply"] == "OK"
     assert report["update_kinds"].get("agent_message_chunk") == 1
+    assert report["tool_calls"] == [
+        {"toolCallId": "call-1", "title": "list files", "kind": "read", "status": "completed"}
+    ]
     assert report["permission_requests"] == 0
     assert report["exit_code"] is not None
 
