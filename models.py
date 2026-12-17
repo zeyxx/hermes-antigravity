@@ -98,11 +98,9 @@ def resolve_runtime_model(model_id: str, reasoning_effort: str | None = None) ->
     """Map a public model ID + thinking effort to a Google runtime model ID.
 
     Google attributes quota on suffixed runtime IDs (``-low``/``-medium``/
-    ``-high``). Sending the bare public ID hits a different bucket and
-    returns 429 even when quota remains (measured 2026-09-12: bare
-    ``gemini-3.8-flash`` 429s while ``gemini-3.8-flash-low`` succeeds on
-    the same token). IDs that are already runtime IDs pass through
-    unchanged, as do models without a routing entry.
+    ``-high``). IDs that are already runtime IDs pass through unchanged, as do
+    models without a routing entry. Only served runtime IDs are kept as routing
+    targets (docs/measurements/2026-12-17-relay-catalog.md).
     """
     clean = model_id.strip()
     if clean.startswith("antigravity/"):
@@ -130,48 +128,15 @@ def _normalize_effort(reasoning_effort: str | None) -> str:
 MODEL_ROUTING: dict[str, dict[str, str]] = {
     # Measured live 2026-12-17: -low/-medium/-high answer 403 with an HTML page;
     # the served member is gemini-3.8-flash-tiered. Keep the alias so configs
-    # naming the old family land on a served id (#67).
+    # naming the old family land on a served id (#67). Formerly routed families
+    # (3.7/3.6/3.5, 3.1-pro, claude-4-6) are not in the live catalog; their dead
+    # routes were removed, so those ids pass through and get the client's
+    # explicit 403-HTML message instead of a silently invented target.
     "gemini-3.8-flash": {
         "off": "gemini-3.8-flash-tiered",
         "low": "gemini-3.8-flash-tiered",
         "medium": "gemini-3.8-flash-tiered",
         "high": "gemini-3.8-flash-tiered",
-    },
-    "gemini-3.7-flash": {
-        "off": "gemini-3.7-flash-low",
-        "low": "gemini-3.7-flash-low",
-        "medium": "gemini-3.7-flash-medium",
-        "high": "gemini-3.7-flash-high",
-    },
-    "gemini-3.6-flash": {
-        "off": "gemini-3.6-flash-low",
-        "low": "gemini-3.6-flash-low",
-        "medium": "gemini-3.6-flash-medium",
-        "high": "gemini-3.6-flash-high",
-    },
-    "gemini-3.5-flash": {
-        "off": "gemini-3.5-flash-extra-low",
-        "low": "gemini-3.5-flash-extra-low",
-        "medium": "gemini-3.5-flash-low",
-        "high": "gemini-3-flash-agent",
-    },
-    "gemini-3.1-pro": {
-        "off": "gemini-3.1-pro-low",
-        "low": "gemini-3.1-pro-low",
-        "medium": "gemini-3.1-pro-low",
-        "high": "gemini-pro-agent",
-    },
-    "claude-sonnet-4-6": {
-        "off": "claude-sonnet-4-6",
-        "low": "claude-sonnet-4-6",
-        "medium": "claude-sonnet-4-6",
-        "high": "claude-sonnet-4-6",
-    },
-    "claude-opus-4-6": {
-        "off": "claude-opus-4-6-thinking",
-        "low": "claude-opus-4-6-thinking",
-        "medium": "claude-opus-4-6-thinking",
-        "high": "claude-opus-4-6-thinking",
     },
 }
 
@@ -197,52 +162,35 @@ _session_trajectory_map: dict[str, dict[str, str]] = {}
 # one sends a value the relay does not recognise.
 #
 # Ported from pi-antigravity: a dynamic cache fed by discovery, persisted so a
-# cold start keeps the last-known-good values, with a static table for models that
-# discovery has not reported yet.
+# cold start keeps the last-known-good values, plus a static table that mirrors
+# the last measured catalog (docs/measurements/2026-12-17-relay-catalog.md).
 
 MODEL_ENUM_STORE = HERMES_ROOT / "antigravity-model-enums.json"
 
 _STATIC_MODEL_ENUMS: dict[str, str] = {
-    # Gemini 3.8 Flash (only the tiered runtime id is served; measured 2026-12-17)
+    # Exact copy of docs/measurements/2026-12-17-relay-catalog.md (20 ids from
+    # fetchAvailableModels). A test pins equality: when the relay moves, measure,
+    # update the doc, update this table.
+    "claude-opus-5-5-disabled": "MODEL_PLACEHOLDER_M538",
+    "claude-sonnet-5-5-disabled": "MODEL_PLACEHOLDER_M539",
+    "gemini-2.5-flash": "MODEL_GOOGLE_GEMINI_2_5_FLASH",
+    "gemini-2.5-flash-lite": "MODEL_GOOGLE_GEMINI_2_5_FLASH_LITE",
+    "gemini-2.5-flash-thinking": "MODEL_GOOGLE_GEMINI_2_5_FLASH_THINKING",
+    "gemini-3-flash": "MODEL_PLACEHOLDER_M18",
+    "gemini-3.1-flash-image": "MODEL_PLACEHOLDER_M21",
+    "gemini-3.1-flash-lite": "MODEL_PLACEHOLDER_M50",
+    "gemini-3.5-flash-lite": "MODEL_PLACEHOLDER_M198",
     "gemini-3.8-flash-tiered": "MODEL_PLACEHOLDER_M322",
-    # Gemini 4 Hydrogen (measured 2026-12-17)
+    "gemini-4-carbon-disabled": "MODEL_PLACEHOLDER_M670",
+    "gemini-4-hydrogen-high": "MODEL_PLACEHOLDER_M525",
     "gemini-4-hydrogen-low": "MODEL_PLACEHOLDER_M527",
     "gemini-4-hydrogen-medium": "MODEL_PLACEHOLDER_M526",
-    "gemini-4-hydrogen-high": "MODEL_PLACEHOLDER_M525",
-    "gemini-4-hydrogen-xhigh": "MODEL_PLACEHOLDER_M528",
+    "gemini-4-hydrogen-sonar": "MODEL_PLACEHOLDER_M578",
     "gemini-4-hydrogen-tiered-high": "MODEL_PLACEHOLDER_M530",
     "gemini-4-hydrogen-tiered-xhigh": "MODEL_PLACEHOLDER_M531",
-    "gemini-4-hydrogen-sonar": "MODEL_PLACEHOLDER_M578",
-    # Gemini Pro / agent variants
-    "gemini-pro-agent": "MODEL_PLACEHOLDER_M16",
-    "gemini-3-flash-agent": "MODEL_PLACEHOLDER_M84",
-    # Gemini 3.1 Pro
-    "gemini-3.1-pro": "MODEL_PLACEHOLDER_M36",
-    "gemini-3.1-pro-high": "MODEL_PLACEHOLDER_M37",
-    "gemini-3.1-pro-low": "MODEL_PLACEHOLDER_M36",
-    # Claude
-    "claude-opus-4-6": "MODEL_PLACEHOLDER_M26",
-    "claude-opus-4-6-thinking": "MODEL_PLACEHOLDER_M26",
-    "claude-sonnet-4-6": "MODEL_PLACEHOLDER_M35",
-    # Gemini 3.7 Flash
-    "gemini-3.7-flash": "MODEL_PLACEHOLDER_M298",
-    "gemini-3.7-flash-high": "MODEL_PLACEHOLDER_M298",
-    "gemini-3.7-flash-medium": "MODEL_PLACEHOLDER_M299",
-    "gemini-3.7-flash-low": "MODEL_PLACEHOLDER_M300",
-    "gemini-3.7-flash-tiered": "MODEL_PLACEHOLDER_M301",
-    # Gemini 3.6 Flash
-    "gemini-3.6-flash": "MODEL_PLACEHOLDER_M71",
-    "gemini-3.6-flash-high": "MODEL_PLACEHOLDER_M71",
-    "gemini-3.6-flash-medium": "MODEL_PLACEHOLDER_M72",
-    "gemini-3.6-flash-low": "MODEL_PLACEHOLDER_M73",
-    "gemini-3.6-flash-tiered": "MODEL_PLACEHOLDER_M196",
-    # Gemini 3.5 Flash
-    "gemini-3.5-flash": "MODEL_PLACEHOLDER_M20",
-    "gemini-3.5-flash-low": "MODEL_PLACEHOLDER_M20",
-    "gemini-3.5-flash-extra-low": "MODEL_PLACEHOLDER_M187",
-    # OpenAI open-weight: enum does not follow the MODEL_PLACEHOLDER pattern
-    "gpt-oss-120b": "MODEL_OPENAI_GPT_OSS_120B_MEDIUM",
-    "gpt-oss-120b-medium": "MODEL_OPENAI_GPT_OSS_120B_MEDIUM",
+    "gemini-4-hydrogen-xhigh": "MODEL_PLACEHOLDER_M528",
+    "gemini-4-neon-disabled": "MODEL_PLACEHOLDER_M536",
+    "gemini-nano-banana-3": "MODEL_PLACEHOLDER_M470",
 }
 
 _model_enum_cache: dict[str, str] = {}
