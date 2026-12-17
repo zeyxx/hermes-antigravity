@@ -43,9 +43,10 @@ genuinely absent before, not merely renamed in the same diff.
 
 | Field | Official CLI | hermes-antigravity | Since | Checked |
 |---|---|---|---|---|
-| CLI version | `1.3.3` | `1.3.3` | **measured** (2026-10-10) | 2026-10-10 |
-| CLI build (`cl=`) | `996823801` | `996823801` | **measured** (2026-10-10) | 2026-10-10 |
-| User-Agent shape | `antigravity/cli/<v> (aidev_client; os_type=; arch=; cl=; auth_method=consumer)` | same, host-derived `os_type`/`arch` | **0.5.0** | 2026-10-10 |
+| CLI version | `1.5.32` | `1.5.32` | **measured** (2026-12-17; was `1.3.3` on 2026-10-10) | 2026-12-17 |
+| CLI build (`cl=`) | `1045645575` | `1045645575` | **measured** (2026-12-17; was `996823801`) | 2026-12-17 |
+| User-Agent shape | `antigravity/cli/<v> (aidev_client; os_type=; arch=; cl=; auth_method=consumer)` | same, host-derived `os_type`/`arch` | **0.5.0** | 2026-12-17 |
+| Header `x-aicode-account-track` | sent on every relay request (value not captured) | **not sent** — relay answers 200 without it (2026-12-17) | — | 2026-12-17 |
 | OAuth scopes | 6 scopes | same 6, same order | 0.1.0 | 2026-10-10 |
 | OAuth callback | `http://localhost:51121/oauth-callback` | same | 0.1.0 | 2026-10-10 |
 | OAuth client id | public desktop client | byte-identical | 0.1.0 | 2026-10-10 |
@@ -77,33 +78,46 @@ above are kept here because they move with the CLI version. Manual rows;
 
 ## How the official CLI was measured
 
-The official CLI fingerprint was captured on 2026-10-10 on the operator's
-Linux host (x86-64) by running `agy models` through a local MITM proxy that
+The official CLI fingerprint was **first** captured on 2026-10-10 (`1.3.3`) and
+**re-measured 2026-12-17** (`1.5.32`, `cl=1045645575`) on the operator's Linux
+host (x86-64) by running `agy models` through a local capture proxy that
 terminates TLS with a self-signed CA injected via `SSL_CERT_FILE`. The proxy
-logs only the request line and headers (Authorization value withheld, kind
-recorded) and returns a stub response; nothing is forwarded to Google and no
-inference request is completed.
+logs only the request line and header names (Authorization never read) and
+returns a stub response; nothing is forwarded to Google and no inference
+request is completed. Full evidence: [capture 2026-12-17](docs/measurements/2026-12-17-agy-cli-capture.md).
 
 Capture recipe (network-dependent; `agy` may pin certificates, so it may fail):
-generate a local CA and server cert for the target host, run a terminating proxy,
-point `agy` at it with `HTTPS_PROXY`, trust the CA via `SSL_CERT_FILE`, then read
-the `User-Agent` from the captured `streamGenerateContent` request. The
-non-network fallback is `tools/probe_agy_fingerprint.py` (strings only).
+generate a local CA and server cert for the relay hosts, run a terminating
+proxy there, point `agy` at it with `HTTPS_PROXY`, trust the CA via
+`SSL_CERT_FILE`, then read the `User-Agent` from a relay request
+(`fetchAvailableModels` or `streamGenerateContent`). Non-relay hosts MUST be
+blind-tunnelled: on 2026-12-17 a proxy that stubbed every host broke `agy`'s own
+OAuth refresh at `oauth2.googleapis.com/token` before any relay request was
+sent. The non-network fallback is `tools/probe_agy_fingerprint.py` (strings
+only; on the 1.5.32 binary it finds no plain-text UA — live capture is required).
 
-Captured User-Agent (10 requests, all identical):
+Captured User-Agent (2026-12-17, 21 relay requests, all identical):
 
 ```text
-antigravity/cli/1.3.3 (aidev_client; os_type=linux; arch=amd64; cl=996823801; auth_method=consumer)
+antigravity/cli/1.5.32 (aidev_client; os_type=linux; arch=amd64; cl=1045645575; auth_method=consumer)
 ```
 
-Endpoints observed: `v1internal:loadCodeAssist`, `v1internal:listExperiments`
-on `daily-cloudcode-pa.googleapis.com`. No proprietary headers beyond the
-User-Agent were observed (`X-Goog-Api-Client` absent).
+Earlier capture (2026-10-10): `antigravity/cli/1.3.3 (… cl=996823801 …)`.
 
-The binary at `/home/user/.local/bin/agy` (214 MB, stripped Go ELF) also
-contains the string `996823801` repeated in build metadata
-(`googlefile:/google_src/files/996823801/`, `changelist 996823801`), and
-reports internal version `1.3.2.1` while `--version` prints `1.3.3`.
+Endpoints observed 2026-12-17: `v1internal:loadCodeAssist`, `fetchUserInfo`,
+`fetchAvailableModels`, `retrieveUserQuotaSummary`, `fetchAdminControls`,
+`onboardUser`, `listExperiments` (plus `GET /v1internal/` health probes) on
+`daily-cloudcode-pa.googleapis.com`. Non-relay hosts tunneled:
+`oauth2.googleapis.com`, `www.googleapis.com`, `play.googleapis.com`,
+`registry.npmjs.org`, `lh3.googleusercontent.com`. Relay header names:
+`accept-encoding`, `authorization`, `content-type`/`content-length` (POSTs),
+`host`, `user-agent`, and **`x-aicode-account-track`** on every request (new
+since 2026-10-10; value withheld, account-scoped; the relay answers 200 without
+it, so the port does not send it). `X-Goog-Api-Client` still absent.
+
+At 1.3.3 the binary (214 MB) contained `996823801` in build metadata
+(`googlefile:/google_src/files/996823801/`, `changelist 996823801`); the 1.5.32
+binary (355 MB) exposes no plain-text UA to the strings probe.
 
 ## TLS transport divergence (issue #35) — tuning removed
 

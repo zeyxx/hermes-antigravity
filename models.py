@@ -29,8 +29,8 @@ logger = logging.getLogger(__name__)
 DEFAULT_OPENER = urllib.request.build_opener()
 
 
-CLI_VERSION = "1.3.3"
-CLI_BUILD = "996823801"
+CLI_VERSION = "1.5.32"
+CLI_BUILD = "1045645575"
 
 
 def get_user_agent() -> str:

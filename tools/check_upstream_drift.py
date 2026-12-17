@@ -23,8 +23,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 # Official CLI fingerprint, measured from the `agy` binary. Bump in lockstep
 # with models.py when the official CLI moves.
-OFFICIAL_CLI_VERSION = "1.3.3"
-OFFICIAL_CLI_BUILD = "996823801"
+OFFICIAL_CLI_VERSION = "1.5.32"
+OFFICIAL_CLI_BUILD = "1045645575"
 
 PORT_ONLY: dict[str, str] = {}
 

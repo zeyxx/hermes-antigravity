@@ -28,16 +28,16 @@ def test_wire_fingerprint_matches_official_cli():
     This is also a drift detector: when the official CLI bumps the version
     or build number and this port does not, requests degrade silently
     rather than failing loudly. Bump CLI_VERSION/CLI_BUILD in models.py in
-    the same change when the official CLI moves (measured 1.3.3 /
-    cl=996823801, captured 2026-10-10 via local MITM proxy).
+    the same change when the official CLI moves (measured 1.5.32 /
+    cl=1045645575, captured 2026-12-17 via local capture proxy).
     """
-    assert CLI_VERSION == "1.3.3", (
+    assert CLI_VERSION == "1.5.32", (
         "Antigravity CLI version drifted from the official CLI; update models.py")
-    assert CLI_BUILD == "996823801", (
+    assert CLI_BUILD == "1045645575", (
         "Antigravity CLI build number drifted from the official CLI; update models.py")
     ua = DEFAULT_USER_AGENT
-    assert ua.startswith("antigravity/cli/1.3.3 (")
-    assert "cl=996823801" in ua
+    assert ua.startswith("antigravity/cli/1.5.32 (")
+    assert "cl=1045645575" in ua
     assert "auth_method=consumer" in ua
 
 
