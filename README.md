@@ -41,6 +41,7 @@ its own sign-in.
 
 - `ANTIGRAVITY_ACP_COMMAND` — CLI binary, default `agy`.
 - `ANTIGRAVITY_ACP_ARGS` — argv suffix, default `acp` (whitespace-separated).
+- `ANTIGRAVITY_ACP_MODE` — ACP session mode: `default`, `accept-edits`, `auto` or `plan` (default: agent default).
 
 The Hermes core ACP client resolves these variables; plugin modules never read
 `os.environ` directly.
