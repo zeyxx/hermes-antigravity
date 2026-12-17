@@ -24,6 +24,10 @@ Behaviour is driven by environment variables so a test can vary it per run:
 
 ``FAKE_AGY_ADVERTISE``: JSON list of model entries returned by ``session/new``.
 
+``session/new`` also advertises the four measured ACP modes (``default``,
+``accept-edits``, ``auto``, ``plan``); ``session/set_mode`` is accepted and
+logged like every other received frame.
+
 Introspection (``FAKE_AGY_STATE`` set to a directory):
   env.json                 os.environ snapshot of the child
   frames.jsonl             every line the agent received
@@ -257,9 +261,18 @@ def main() -> int:
                     "result": {
                         "sessionId": "fake-session-1",
                         "models": {"currentModelId": current, "availableModels": entries},
+                        "modes": {
+                            "currentModeId": "default",
+                            "availableModes": [
+                                {"id": "default", "name": "Default"},
+                                {"id": "accept-edits", "name": "Accept edits"},
+                                {"id": "auto", "name": "Auto"},
+                                {"id": "plan", "name": "Plan"},
+                            ],
+                        },
                     },
                 })
-        elif method in ("session/set_model", "session/set_config_option"):
+        elif method in ("session/set_model", "session/set_config_option", "session/set_mode"):
             _send({"jsonrpc": "2.0", "id": message_id, "result": {}})
         elif method == "session/prompt":
             _answer_prompt(message_id, mode)
