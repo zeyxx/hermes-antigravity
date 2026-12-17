@@ -475,6 +475,136 @@ def test_clean_dedup_keeps_newest_row_for_duplicate_email():
     assert kept.credentials["access_token"] == "new"
 
 
+def _add_test_row(pool, email, token, *, refresh=None, expires=9e9, last_used=0.0):
+    from accounts import _new_row
+
+    creds = {"access_token": token}
+    if refresh is not None:
+        creds["refresh_token"] = refresh
+    if expires is not None:
+        creds["expires_at"] = expires
+    row = _new_row(
+        email,
+        creds,
+        label=f"{email}-oauth-1",
+        created_at=last_used,
+        last_used=last_used,
+    )
+    pool.add_entry(row)
+    return row
+
+
+def test_clean_stale_row_preserves_healthy_row_with_same_email():
+    from accounts import _pool
+
+    pool = _pool()
+    now = time.time()
+    _add_test_row(pool, "dupe@example.com", "healthy", refresh="r", expires=9e9, last_used=now)
+    _add_test_row(pool, "dupe@example.com", "", refresh=None, expires=now - 100, last_used=now + 100)
+    reg = AntigravityAccountRegistry()
+    result = reg.clean(dedup=False)
+    assert result["before"] == 2
+    assert result["after"] == 1
+    assert result["removed"] == 1
+    assert result["stale_removed"] == 1
+    assert result["duplicates_removed"] == 0
+    kept = reg.get_account("dupe@example.com")
+    assert kept is not None
+    assert kept.credentials["access_token"] == "healthy"
+
+
+def test_clean_all_stale_rows_keeps_most_recent():
+    from accounts import _pool
+
+    pool = _pool()
+    now = time.time()
+    for i, ts in enumerate((1000.0, 3000.0, 2000.0)):
+        _add_test_row(pool, f"stale{i}@example.com", "", refresh=None, expires=now - 100, last_used=ts)
+    reg = AntigravityAccountRegistry()
+    result = reg.clean(dedup=False)
+    assert result["before"] == 3
+    assert result["after"] == 1
+    assert result["removed"] == 2
+    assert result["stale_removed"] == 2
+    kept = reg.get_account()
+    assert kept is not None
+    assert kept.email == "stale1@example.com"
+
+
+def test_clean_dedup_mixed_stale_duplicate_and_usable():
+    from accounts import _pool
+
+    pool = _pool()
+    now = time.time()
+    _add_test_row(pool, "alice@example.com", "alice-old", refresh="r", expires=9e9, last_used=now - 20)
+    _add_test_row(pool, "alice@example.com", "alice-new", refresh="r", expires=9e9, last_used=now)
+    _add_test_row(pool, "bob@example.com", "", refresh=None, expires=now - 100, last_used=now + 100)
+    _add_test_row(pool, "carol@example.com", "carol", refresh="r", expires=9e9, last_used=now - 30)
+    reg = AntigravityAccountRegistry()
+    result = reg.clean(dedup=True)
+    assert result["before"] == 4
+    assert result["after"] == 2
+    assert result["removed"] == 2
+    assert result["duplicates_removed"] == 1
+    assert result["stale_removed"] == 1
+    assert reg.get_account("bob@example.com") is None
+    alice = reg.get_account("alice@example.com")
+    assert alice is not None
+    assert alice.credentials["access_token"] == "alice-new"
+    carol = reg.get_account("carol@example.com")
+    assert carol is not None
+    assert carol.credentials["access_token"] == "carol"
+
+
+def test_clean_dry_run_reports_without_mutating():
+    from accounts import _pool
+
+    pool = _pool()
+    now = time.time()
+    _add_test_row(pool, "dry@example.com", "old", refresh="r", expires=9e9, last_used=now - 10)
+    _add_test_row(pool, "dry@example.com", "new", refresh="r", expires=9e9, last_used=now)
+    reg = AntigravityAccountRegistry()
+    result = reg.clean(dry_run=True, dedup=True)
+    assert result["before"] == 2
+    assert result["after"] == 1
+    assert result["removed"] == 1
+    assert result["duplicates_removed"] == 1
+    assert result["dry_run"] is True
+    assert reg.account_count == 2
+    assert reg.clean(dedup=True)["removed"] == 1
+    assert reg.account_count == 1
+
+
+def test_clean_leaves_non_plugin_rows_untouched():
+    from accounts import _pool
+    from agent.credential_pool import PooledCredential
+
+    pool = _pool()
+    now = time.time()
+    external = PooledCredential(
+        provider="antigravity",
+        id="ext001",
+        label="external",
+        auth_type="api_key",
+        priority=0,
+        source="env:OTHER_TOKEN",
+        access_token="external-token",
+    )
+    pool.add_entry(external)
+    _add_test_row(pool, "plugin-healthy@example.com", "tok", refresh="r", expires=9e9, last_used=now)
+    _add_test_row(pool, "plugin-stale@example.com", "", refresh=None, expires=now - 100, last_used=now + 10)
+    reg = AntigravityAccountRegistry()
+    result = reg.clean(dedup=False)
+    assert result["before"] == 2
+    assert result["after"] == 1
+    assert result["removed"] == 1
+    assert reg.account_count == 1
+    assert any(row.id == "ext001" for row in pool.entries())
+    kept = reg.get_account()
+    assert kept is not None
+    assert kept.email == "plugin-healthy@example.com"
+
+
 def _reload_hermes_modules():
     """Re-import accounts/auth/models under the current HERMES_HOME.
 
