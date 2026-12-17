@@ -39,6 +39,8 @@ Thank you for your interest in contributing to `hermes-antigravity`! This projec
    ./tools/sync-installed.sh             # sync, refusing if the installed copy has local work
    ```
 
+   Optional: a dev container (`.devcontainer/devcontainer.json`, Python 3.12) gives the same shell; CI does not use it.
+
 ---
 
 ## 🧪 Testing, Drift & Validation
@@ -65,14 +67,14 @@ python3 tools/run_tests.py --min-tests "$(python3 tools/run_tests.py --collect-o
 #     "$(HERMES_HOME=/tmp/hreal python3 tools/run_tests.py --collect-only)"
 # Fully hermetic (no installed plugins at all): HERMES_HOME=/tmp/htest (empty dir).
 
-# 2. wire protocol still matches the measured reference (official CLI + live relay; pi-antigravity is a cross-check only)
+# 2. official CLI fingerprint constants still match models.py (other tracker rows are dated manual measurements)
 python3 tools/check_upstream_drift.py
 
 # 3. the plugin still loads as a valid Hermes plugin, with no core overrides
 hermes plugins validate --json .   # "ok" must be true
 ```
 
-If you change anything against the reference (official CLI / live relay), update [`UPSTREAM_DRIFT.md`](UPSTREAM_DRIFT.md) (both columns + checked date) in the same PR. Never change a value there without changing the code that uses it.
+If you change anything against the reference (official CLI / live relay), update [`UPSTREAM_DRIFT.md`](UPSTREAM_DRIFT.md) (value + checked date) in the same PR. Never change a value there without changing the code that uses it.
 
 ---
 
@@ -86,6 +88,33 @@ If you change anything against the reference (official CLI / live relay), update
 6. **No new dependencies without discussion**: the plugin ships dependency-free; anything new needs a prior issue.
 7. **Version bumps are maintainer releases** (`chore(release)`): do not bump `plugin.yaml` / `pyproject.toml` in a feature PR. The release path is: bump PR (both files in lockstep) → merge → push an annotated tag `vX.Y.Z` → `.github/workflows/release.yml` verifies tag == both version files + suite + drift, then publishes the GitHub release. Never retag or force-push a published tag.
 8. **One PR, one change**: wire-protocol realignments land as a single PR, not a drip of renames.
+
+---
+
+## 🧰 Tools
+
+| Script | Role | Gate |
+|---|---|---|
+| `tools/run_tests.py` | the whole suite (module-level `test_*` functions; hermetic `HERMES_HOME`) | CI `tests` |
+| `tools/check_upstream_drift.py` | `CLI_VERSION` / `CLI_BUILD` in `models.py` vs the official constants | CI `drift` |
+| `tools/check_release_version.py` | tag == `plugin.yaml` == `pyproject.toml` | release workflow |
+| `tools/sync-installed.sh` | guarded sync into the installed plugin (`--dry-run`, refuses on local work) | manual |
+| `tools/transport_check.py` | measures the TLS handshake against `transport_contract.json` (permissive/strict) | manual; contract pinned by tests |
+| `tools/probe_agy_fingerprint.py` | reads the CLI binary strings for the fingerprint (no network) | manual |
+| `tools/probe_agy_acp.py` | ACP probe (`--dry-run` offline; live mode is an operator gesture) | offline mode covered by tests |
+
+## 🔀 Git & merge rules
+
+- `main` is protected: strict `tests` + `drift` checks, linear history, no force pushes, no direct pushes. Everything lands via PR with green CI.
+- Squash only. Own PRs cannot be self-approved (GitHub rule): they merge once CI is green. Fork PRs need CI approval first (`gh api -X POST repos/<owner>/<repo>/actions/runs/<id>/approve`), then 1 owner review, then squash-merge when CLEAN.
+- Merge authority: the operator's explicit go is the merge decision; the agent executes it.
+- Never `git add -A`; stage explicit paths.
+
+## 🚧 Boundaries
+
+- Always: public Hermes surfaces (`ProviderProfile` hooks, `register_provider`). Never: writes into core private tables, runtime rebinding (`sys.modules[...]`, `setattr` on core objects), competing with another plugin's seam.
+- Ask first: new dependency, new capability, anything touching credentials, network, releases, or another contributor's scope.
+- Unknown is data: report `blocked` or `unknown`; a missing proof is never a pass.
 
 ---
 
