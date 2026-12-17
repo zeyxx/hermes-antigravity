@@ -6,7 +6,7 @@ Three independent, read-only reviewers audited `docs/plans/2026-12-14-antigravit
 
 - **Model:** `gpt-6-luna` via `opencode-go` (one-shot `hermes -z`, tools available, read-only instruction in the prompt).
 - **Lenses:** contracts accuracy, failure modes, spec coverage + project fit.
-- **Prompt per reviewer:** `0N-*.prompt.md`, kept verbatim for reproducibility.
+- **Prompt per reviewer:** not retained (`0N-*.prompt.md` files removed 2026-12-17); the verdicts below are the record.
 
 ## Verdicts
 
@@ -31,4 +31,4 @@ Three independent, read-only reviewers audited `docs/plans/2026-12-14-antigravit
 
 ## Provenance
 
-The sides reviewed are reproducible from the prompts plus the sources they name (Hermes core at `/home/user/.hermes/hermes-agent`, this repo at the base commit noted in the plan). The reviewer outputs were captured in the session transcript; `/tmp` copies were cleaned before archival, so the archived text was reconstructed from the stored tool outputs (byte lengths and line counts match the originals).
+The findings are checkable against the sources they name (Hermes core at `/home/user/.hermes/hermes-agent`, this repo at the base commit noted in the plan). The reviewer outputs were captured in the session transcript; `/tmp` copies were cleaned before archival, so the archived text was reconstructed from the stored tool outputs (byte lengths and line counts match the originals).
