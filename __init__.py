@@ -254,3 +254,16 @@ register_provider(antigravity)
 
 logger.debug("Antigravity auth surfaces declared on the provider profile")
 
+# Opt-in second provider: the official Antigravity CLI over ACP (`agy acp`). Guarded on
+# `agent.acp_client`, which exists from Hermes core v0.22.6 only; on older cores the import
+# yields None and only the direct-OAuth provider above registers.
+try:
+    from .acp import ACPClient as _ACPClientBase, antigravity_acp_profile
+except ImportError:
+    from acp import ACPClient as _ACPClientBase, antigravity_acp_profile
+
+if _ACPClientBase is not None:
+    antigravity_acp = antigravity_acp_profile()
+    register_provider(antigravity_acp)
+
+

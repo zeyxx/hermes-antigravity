@@ -103,7 +103,7 @@ else
 fi
 
 # --- what would change ---------------------------------------------------
-FILES="__init__.py models.py client.py accounts.py auth.py translator.py plugin.yaml pyproject.toml README.md README.fr.md UPSTREAM_DRIFT.md LICENSE"
+FILES="__init__.py models.py client.py accounts.py auth.py acp.py translator.py plugin.yaml pyproject.toml README.md README.fr.md UPSTREAM_DRIFT.md LICENSE"
 changed=0
 for f in $FILES; do
   src="$REPO_ROOT/$f"

@@ -41,30 +41,45 @@ The plugin uses Antigravity OAuth to access subscription models outside Google's
 
 **Provenance:** this plugin originated as a Python adaptation of the [`pi-antigravity`](https://github.com/Rahularya01/pi-antigravity) extension for the Pi Coding Agent by Rahul Arya ([@Rahularya01](https://github.com/Rahularya01)), re-architected as a native Hermes `ProviderProfile`. It is now maintained independently: wire behavior is validated directly against the official Antigravity CLI (measured fingerprint) and the live Cloud Code Assist relay (live model discovery, quota, retirement tags) — not by tracking pi-antigravity's advances. pi-antigravity remains credited below as the project that pioneered the reverse-engineering. Every wire constant is tracked in [`UPSTREAM_DRIFT.md`](UPSTREAM_DRIFT.md) so divergence from the measured reference is visible rather than silent. See [Acknowledgements & Provenance](#-acknowledgements--provenance).
 
-## 🧪 ACP path — measured, not shipped
+## 🧪 ACP provider (`antigravity-acp`, opt-in)
 
-The official Antigravity CLI ships an ACP server (`agy acp`). Offering it to Hermes as a
-provider beside this one was measured before any code (issue #61): see
+The official Antigravity CLI ships an ACP server (`agy acp`). When the Hermes core provides
+`agent.acp_client` (Hermes ≥ v0.22.6), this plugin registers a second, **opt-in** provider,
+`antigravity-acp` (alias `agy-acp`), beside the direct-OAuth default. The decision record is
 [`docs/decisions/2026-12-16-acp-vs-direct-oauth.md`](docs/decisions/2026-12-16-acp-vs-direct-oauth.md)
 and the raw runs in [`docs/measurements/2026-12-16-agy-acp.md`](docs/measurements/2026-12-16-agy-acp.md).
 
-What was measured on `agy` 1.5.30 → 1.5.32:
+### Enable it
 
-- **No Hermes tool calling.** `agy` owns the agent loop and runs its own tools; the Hermes tool
-  surface and system prompt do not apply.
+1. Install the official Antigravity CLI and sign in with it (run `agy` in a terminal). The
+   provider never signs you in and stores no credential: `hermes auth add antigravity-acp`
+   only points you at `agy`.
+2. Select "Antigravity ACP (official CLI)" in `hermes model`, or set
+   `model.provider: antigravity-acp`.
+3. Optional overrides: `ANTIGRAVITY_ACP_COMMAND` (binary, default `agy`) and
+   `ANTIGRAVITY_ACP_ARGS` (argv tail, default `acp`).
+
+### What you give up (measured on `agy` 1.5.30 → 1.5.32)
+
+- **No Hermes tool calling.** `agy` owns the agent loop and runs its own tools; the Hermes
+  tool surface and system prompt do not apply.
 - **Permissions are not shown to you.** An `edit` tool triggers `session/request_permission`,
-  which Hermes' ACP client answers `cancelled` unconditionally — the edit fails silently. A shell
-  `ls -la` ran to completion without asking at all.
-- **A different, version-dependent model list.** What `session/new` advertises moves with the
-  CLI version (4 ids on 1.5.30, 20 on 1.5.32) and is not the relay catalogue above.
-- **Terms differ from the path this README warns about:** ACP drives the official CLI under your
-  own `agy` sign-in. That is not a blanket permission for every use; read the Antigravity terms.
+  which Hermes' ACP client answers `cancelled` unconditionally — the edit fails silently. A
+  shell `ls -la` ran to completion without asking at all.
+- **A different, version-dependent model list.** The picker asks `session/new` live and
+  keeps no curated fallback; what it advertises moved from 4 ids (1.5.30) to 20 (1.5.32) and
+  is not the relay catalogue above.
+- **No real-time streaming.** The Hermes ACP client collects the whole turn, then returns
+  the chunks.
+- **Each turn spawns a process**: measured `session/new` ≈ 1.0–1.6 s and init ≈ 0.11–0.15 s
+  (single samples).
+- **Terms differ from the path this README warns about:** ACP drives the official CLI under
+  your own `agy` sign-in. That is not a blanket permission for every use; read the
+  Antigravity terms.
 
-The measurements come from `tools/probe_agy_acp.py` — one JSON report per run; `--dry-run`
-prints the (redacted) argv and spawns nothing. Live, it launches the signed-in `agy` and
-sends one prompt: an operator gesture, not a test.
-
-No ACP provider is shipped yet. Nothing above is a claim of support.
+The numbers come from `tools/probe_agy_acp.py` — one JSON report per run; `--dry-run` prints
+the (redacted) argv and spawns nothing. Live, it launches the signed-in `agy` and sends one
+prompt: an operator gesture, not a test.
 
 ## 🏗️ Architecture
 
