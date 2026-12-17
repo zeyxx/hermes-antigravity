@@ -79,7 +79,8 @@ and the raw runs in [`docs/measurements/2026-12-16-agy-acp.md`](docs/measurement
 
 The numbers come from `tools/probe_agy_acp.py` — one JSON report per run; `--dry-run` prints
 the (redacted) argv and spawns nothing. Live, it launches the signed-in `agy` and sends one
-prompt: an operator gesture, not a test.
+prompt: an operator gesture, not a test. `--permission-answer allow` selects the CLI's first
+allow-class option instead of the default `cancelled` (Hermes core's behaviour today).
 
 ## 🏗️ Architecture
 
