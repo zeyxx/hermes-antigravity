@@ -23,6 +23,7 @@ import os
 import queue
 import re
 import shlex
+import signal
 import subprocess
 import sys
 import threading
@@ -146,6 +147,41 @@ def cli_version(command: str) -> str | None:
     return _clip(text[0], 80) if text else None
 
 
+def _popen_kwargs() -> dict:
+    """Put the spawned CLI in its own group so a timeout can kill its descendants too."""
+    if os.name == "nt":
+        return {"creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)}
+    return {"start_new_session": True}
+
+
+def _stop_process_tree(proc: subprocess.Popen[str]) -> None:
+    """Terminate the spawned CLI and every descendant (launchers can spawn children)."""
+    if os.name == "nt":
+        subprocess.run(
+            ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+            capture_output=True, text=True, timeout=10, check=False,
+        )
+    else:
+        for sig, grace in ((signal.SIGTERM, 2.0), (signal.SIGKILL, 5.0)):
+            try:
+                os.killpg(proc.pid, sig)
+            except OSError:
+                pass
+            if sig == signal.SIGTERM and proc.poll() is not None:
+                # leader exited; still signal the group once more (below), then move on
+                time.sleep(0.1)
+                continue
+            try:
+                proc.wait(timeout=grace)
+            except subprocess.TimeoutExpired:
+                pass
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait(timeout=2)
+
+
 def _pump_stdout(stream, inbox: queue.Queue) -> None:
     try:
         for line in stream or ():
@@ -204,6 +240,7 @@ def probe_live(
             errors="replace",
             bufsize=1,
             cwd=cwd,
+            **_popen_kwargs(),
         )
     except FileNotFoundError:
         report["error"] = f"command not found: {argv[0]}"
@@ -350,24 +387,19 @@ def probe_live(
         report["error"] = _clip(f"{type(exc).__name__}: {exc}")
     finally:
         try:
-            if proc.poll() is None:
-                proc.terminate()
-                try:
-                    proc.wait(timeout=2)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-                    proc.wait(timeout=2)
-        finally:
-            report["exit_code"] = proc.poll()
-            report["tool_calls"] = [tool_calls[key] for key in sorted(tool_calls)]
-            report["update_keys"] = {
-                key: sorted(value) for key, value in sorted(report["update_keys"].items())
-            }
-            for thread in threads:
-                thread.join(timeout=0.5)
-            for line in stderr_tail:
-                report["stderr_excerpt"].append(_clip(line))
-            report["stderr_excerpt"] = report["stderr_excerpt"][-_STDERR_TAIL_LINES:]
+            _stop_process_tree(proc)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        report["exit_code"] = proc.poll()
+        report["tool_calls"] = [tool_calls[key] for key in sorted(tool_calls)]
+        report["update_keys"] = {
+            key: sorted(value) for key, value in sorted(report["update_keys"].items())
+        }
+        for thread in threads:
+            thread.join(timeout=0.5)
+        for line in stderr_tail:
+            report["stderr_excerpt"].append(_clip(line))
+        report["stderr_excerpt"] = report["stderr_excerpt"][-_STDERR_TAIL_LINES:]
     return report
 
 
@@ -389,7 +421,7 @@ def main(cli_args: list[str] | None = None) -> int:
 
     argv = build_argv(parsed.command, parsed.args)
     if parsed.dry_run:
-        print(json.dumps({"dry_run": True, "argv": argv}, indent=2))
+        print(json.dumps({"dry_run": True, "argv": [_clip(a, 120) for a in argv]}, indent=2))
         return 0
 
     report = probe_live(

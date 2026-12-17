@@ -60,6 +60,10 @@ What was measured on `agy` 1.5.30 → 1.5.32:
 - **Terms differ from the path this README warns about:** ACP drives the official CLI under your
   own `agy` sign-in. That is not a blanket permission for every use; read the Antigravity terms.
 
+The measurements come from `tools/probe_agy_acp.py` — one JSON report per run; `--dry-run`
+prints the (redacted) argv and spawns nothing. Live, it launches the signed-in `agy` and
+sends one prompt: an operator gesture, not a test.
+
 No ACP provider is shipped yet. Nothing above is a claim of support.
 
 ## 🏗️ Architecture

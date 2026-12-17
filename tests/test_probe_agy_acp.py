@@ -130,6 +130,62 @@ def test_hang_is_killed_after_timeout():
     assert report["exit_code"] is not None
 
 
+def test_dry_run_redacts_credential_args():
+    marker = "sk-" + "live" + "AbCdEf123456"
+    raw = json.dumps(["acp", "--token", marker])
+    done = _probe(["--dry-run", "--args", raw])
+    assert done.returncode == 0, done.stderr
+    assert marker not in done.stdout
+    payload = json.loads(done.stdout)
+    assert payload["argv"][0] == "agy"
+    assert payload["argv"][1] == "acp"
+    assert "***" in " ".join(payload["argv"])
+
+
+def _alive(pid: int) -> bool:
+    if os.name != "nt":
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+        return True
+    done = subprocess.run(
+        ["tasklist", "/FI", f"PID eq {pid}", "/NH"],
+        capture_output=True, text=True, timeout=30, check=False,
+    )
+    return str(pid) in (done.stdout or "")
+
+
+def test_timeout_kills_descendants_of_launcher():
+    """A launcher that spawns a helper must not leave that helper running after a timeout."""
+    with tempfile.TemporaryDirectory() as directory:
+        launcher = Path(directory) / "launcher.py"
+        pidfile = Path(directory) / "child.pid"
+        launcher.write_text(
+            "import subprocess, sys, time\n"
+            "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(3600)'],\n"
+            "                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,\n"
+            "                         stderr=subprocess.DEVNULL)\n"
+            f"open({str(pidfile)!r}, 'w').write(str(child.pid))\n"
+            "time.sleep(3600)\n",
+            encoding="utf-8",
+        )
+        args = [
+            "--command", sys.executable,
+            "--args", json.dumps([str(launcher), "acp"]),
+            "--timeout", "2",
+        ]
+        done = _probe(args, timeout=60)
+        report = json.loads(done.stdout)
+        assert done.returncode == 1
+        assert "timeout" in (report["error"] or "").lower(), report.get("error")
+        assert pidfile.exists(), "launcher never wrote its child pid"
+        pid = int(pidfile.read_text(encoding="utf-8").strip())
+        assert not _alive(pid), f"descendant {pid} survived the probe timeout"
+
+
 def test_stderr_secret_is_redacted():
     done = _fake_cli("stderr_secret")
     assert "FAKE-SECRET-TOKEN" not in done.stdout

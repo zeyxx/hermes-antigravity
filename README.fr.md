@@ -47,6 +47,10 @@ Mesuré sur `agy` 1.5.30 → 1.5.32 :
   votre propre connexion `agy`. Ce n'est pas une autorisation générale ; lisez les conditions
   Antigravity.
 
+Les mesures viennent de `tools/probe_agy_acp.py` — un rapport JSON par run ; `--dry-run`
+affiche l'argv (expurgé) et ne lance rien. En live, il lance le `agy` connecté et envoie un
+prompt : geste opérateur, pas un test.
+
 Aucun provider ACP n'est publié. Rien ci-dessus n'est une promesse de support.
 
 ## 🏗️ Architecture
