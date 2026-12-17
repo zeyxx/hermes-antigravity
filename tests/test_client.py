@@ -2,7 +2,7 @@ import io as _io
 import json as _json
 import urllib.error
 from unittest.mock import patch, MagicMock
-from client import AntigravityClient
+from client import AntigravityClient, _system_as_opening_turn
 
 
 def test_client_chat_completions_streaming_generator():
@@ -222,4 +222,84 @@ def test_client_chat_completions_awaitable_response():
 def test_client_flags_skip_transport_and_async_wrap():
     assert AntigravityClient.HERMES_SKIP_TRANSPORT_WRAP is True
     assert AntigravityClient.HERMES_SKIP_ASYNC_WRAP is True
+
+
+def test_system_as_opening_turn_moves_system_instruction():
+    request = {
+        "contents": [{"role": "user", "parts": [{"text": "hi"}]}],
+        "systemInstruction": {
+            "role": "user",
+            "parts": [{"text": "You are Hermes Agent."}],
+        },
+    }
+    _system_as_opening_turn(request)
+    assert "systemInstruction" not in request
+    assert request["contents"][0] == {
+        "role": "user",
+        "parts": [{"text": "You are Hermes Agent."}],
+    }
+    assert request["contents"][1] == {
+        "role": "model",
+        "parts": [{"text": "Understood."}],
+    }
+    assert request["contents"][2] == {"role": "user", "parts": [{"text": "hi"}]}
+
+
+def test_system_as_opening_turn_skips_model_turn_when_contents_empty():
+    request = {
+        "contents": [],
+        "systemInstruction": {"role": "user", "parts": [{"text": "sys"}]},
+    }
+    _system_as_opening_turn(request)
+    assert request["contents"] == [{"role": "user", "parts": [{"text": "sys"}]}]
+
+
+def test_system_as_opening_turn_is_noop_without_system_text():
+    request = {
+        "contents": [{"role": "user", "parts": [{"text": "hi"}]}],
+        "systemInstruction": {"role": "user", "parts": [{}]},
+    }
+    before = _json.dumps(request, sort_keys=True)
+    _system_as_opening_turn(request)
+    assert _json.dumps(request, sort_keys=True) == before
+
+
+def test_client_sends_system_prompt_as_opening_turn():
+    captured = {}
+
+    sse_lines = [
+        b'data: {"response": {"candidates": [{"content": {"parts": [{"text": "ok"}]}, "finishReason": "STOP"}]}}\n\n',
+        b"data: [DONE]\n\n",
+    ]
+    mock_resp = MagicMock()
+    mock_resp.__iter__.return_value = sse_lines
+    mock_resp.status = 200
+
+    def _open(req, timeout=None):
+        captured["body"] = _json.loads(req.data.decode("utf-8"))
+        return mock_resp
+
+    client, _ = _client_with_registry()
+    with patch("models.DEFAULT_OPENER.open", side_effect=_open):
+        stream = client.chat.completions.create(
+            model="gemini-3.8-flash-tiered",
+            messages=[
+                {"role": "system", "content": "You are Hermes Agent."},
+                {"role": "user", "content": "hi"},
+            ],
+            stream=True,
+        )
+        list(stream)
+
+    inner = captured["body"]["request"]
+    assert "systemInstruction" not in inner
+    assert inner["contents"][0] == {
+        "role": "user",
+        "parts": [{"text": "You are Hermes Agent."}],
+    }
+    assert inner["contents"][1] == {
+        "role": "model",
+        "parts": [{"text": "Understood."}],
+    }
+    assert inner["contents"][2]["role"] == "user"
 
