@@ -36,6 +36,7 @@ or account identifier is recorded here.
   served; the client now reports it as "the relay returned an HTML page … model
   likely not served").
 - `gemini-3.8-flash-tiered`: **200**.
-- Consequence: `MODEL_ROUTING["gemini-3.8-flash"]` routes every effort to
-  `gemini-3.8-flash-tiered`; the dead `-low/-medium/-high` enum rows were
-  dropped; the Hydrogen enums above were added to the static table.
+- Consequence: `MODEL_ROUTING` keeps only the served alias `gemini-3.8-flash`
+  → `gemini-3.8-flash-tiered` (the former 3.7/3.6/3.5/3.1-pro/claude-4-6 routes
+  point at ids absent from this catalog and were removed); `_STATIC_MODEL_ENUMS`
+  is now an exact copy of the table above, pinned by a test.

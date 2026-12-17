@@ -82,7 +82,9 @@ def test_resolve_runtime_model_mapping():
     assert resolve_runtime_model("antigravity/gemini-3.8-flash") == "gemini-3.8-flash-tiered"
     assert resolve_runtime_model("gemini-3.8-flash", "high") == "gemini-3.8-flash-tiered"
     assert resolve_runtime_model("gemini-3.8-flash", "medium") == "gemini-3.8-flash-tiered"
-    assert resolve_runtime_model("gemini-3.5-flash", "high") == "gemini-3-flash-agent"
+    # Unserved families have no dead route kept: the id passes through and the
+    # client raises its explicit 403-HTML "model likely not served" message.
+    assert resolve_runtime_model("gemini-3.5-flash", "high") == "gemini-3.5-flash"
     assert resolve_runtime_model("claude-sonnet-4-6") == "claude-sonnet-4-6"
     # Already-suffixed runtime IDs pass through unchanged
     assert resolve_runtime_model("gemini-4-hydrogen-low") == "gemini-4-hydrogen-low"
@@ -97,6 +99,36 @@ def test_resolve_runtime_model_effort_normalization():
     assert resolve_runtime_model("gemini-3.8-flash", "xhigh") == "gemini-3.8-flash-tiered"
     assert resolve_runtime_model("gemini-3.8-flash", "bogus") == "gemini-3.8-flash-tiered"
     assert set(MODEL_ROUTING["gemini-3.8-flash"].values()) == {"gemini-3.8-flash-tiered"}
+
+
+def test_static_catalog_tables_match_the_measured_catalog():
+    """The static enum table and routing targets must equal the last live measurement.
+
+    docs/measurements/2026-12-17-relay-catalog.md is the measurement record; if
+    the relay moves, measure again, update the doc, then update models.py.
+    """
+    from pathlib import Path
+    from models import (
+        _STATIC_MODEL_ENUMS, DEFAULT_MODEL, FALLBACK_MODELS, MODEL_ROUTING,
+    )
+
+    doc = Path(__file__).resolve().parent.parent / "docs/measurements/2026-12-17-relay-catalog.md"
+    measured = {}
+    for line in doc.read_text(encoding="utf-8").splitlines():
+        if not line.startswith("| `"):
+            continue
+        cells = [c.strip() for c in line.strip("|").split("|")]
+        if len(cells) != 2:
+            continue
+        measured[cells[0].strip("`")] = cells[1].strip("`")
+
+    assert len(measured) == 20, f"measurement doc parsed {len(measured)} rows"
+    assert _STATIC_MODEL_ENUMS == measured, (
+        "static enum table drifted from docs/measurements/2026-12-17-relay-catalog.md")
+    routed = {t for routes in MODEL_ROUTING.values() for t in routes.values()}
+    assert routed <= set(measured), f"routing targets not served: {sorted(routed - set(measured))}"
+    assert DEFAULT_MODEL in measured
+    assert set(FALLBACK_MODELS) <= set(measured)
 
 
 def test_stable_uuid_deterministic():
