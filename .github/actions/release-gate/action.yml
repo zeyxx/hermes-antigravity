@@ -7,9 +7,11 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Install Hermes core test dependency
+    - name: Install Hermes core test dependencies
       shell: bash
-      run: python -m pip install --quiet ruamel.yaml
+      # Same runtime deps as the CI tests job: acp_client imports openai;
+      # the ACP auth tests import hermes_cli.auth_commands -> httpx.
+      run: python -m pip install --quiet ruamel.yaml openai httpx
 
     - name: Verify release version
       shell: bash

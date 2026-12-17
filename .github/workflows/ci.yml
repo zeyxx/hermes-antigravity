@@ -162,9 +162,10 @@ jobs:
       - name: Install probe-only dependencies
         # The CLI runs in place from the clone (upstream refuses wheel
         # builds), so its third-party imports must come from the runner env.
-        # Only what the `plugins validate` probe path imports — not the full
-        # upstream dev environment (pm/uv-managed, out of scope here).
-        run: python -m pip install --quiet ruamel.yaml python-dotenv rich packaging
+        # Only what the `plugins validate` probe path imports — including
+        # openai, which `agent.acp_client` imports through its bridge module
+        # now that the plugin has no direct provider to fall back on.
+        run: python -m pip install --quiet ruamel.yaml python-dotenv rich packaging openai httpx
 
       - name: Loader admission probe
         run: |
