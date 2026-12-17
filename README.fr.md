@@ -43,6 +43,7 @@ dialogue avec le CLI via l'Agent Client Protocol (ACP) à travers la couture
 - `ANTIGRAVITY_ACP_COMMAND` — binaire du CLI, défaut `agy`.
 - `ANTIGRAVITY_ACP_ARGS` — suffixe d'argv, défaut `acp` (séparé par espaces).
 - `ANTIGRAVITY_ACP_MODE` — mode de session ACP : `default`, `accept-edits`, `auto` ou `plan` (défaut : mode de l'agent).
+- `ANTIGRAVITY_ACP_PERMISSION` — optionnel ; seul `allow-once` répond aux demandes de permission ACP natives en sélectionnant l'option `allow_once` proposée (`allow_always` n'est jamais sélectionné ; défaut : annulation).
 
 Le client ACP du core Hermes résout ces variables ; aucun module du plugin ne
 lit `os.environ` directement.
