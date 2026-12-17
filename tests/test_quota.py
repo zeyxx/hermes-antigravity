@@ -747,7 +747,7 @@ def test_generate_uses_switched_token_when_quota_empty():
     client = _client_for(reg)
 
     exhausted_snap = _snapshot([
-        {"modelId": "gemini-3.8-flash-low", "remainingFraction": 0.0,
+        {"modelId": "gemini-3.8-flash-tiered", "remainingFraction": 0.0,
          "resetTime": None, "isExhausted": True, "displayName": None,
          "supportsThinking": False, "supportsImages": False, "recommended": False}])
 
@@ -795,7 +795,7 @@ def test_switched_account_project_id_is_new_not_stale():
     client = _client_for(reg)
 
     exhausted_snap = _snapshot([
-        {"modelId": "gemini-3.8-flash-low", "remainingFraction": 0.0,
+        {"modelId": "gemini-3.8-flash-tiered", "remainingFraction": 0.0,
          "resetTime": None, "isExhausted": True, "displayName": None,
          "supportsThinking": False, "supportsImages": False, "recommended": False}])
 

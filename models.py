@@ -128,11 +128,14 @@ def _normalize_effort(reasoning_effort: str | None) -> str:
 
 
 MODEL_ROUTING: dict[str, dict[str, str]] = {
+    # Measured live 2026-12-17: -low/-medium/-high answer 403 with an HTML page;
+    # the served member is gemini-3.8-flash-tiered. Keep the alias so configs
+    # naming the old family land on a served id (#67).
     "gemini-3.8-flash": {
-        "off": "gemini-3.8-flash-low",
-        "low": "gemini-3.8-flash-low",
-        "medium": "gemini-3.8-flash-medium",
-        "high": "gemini-3.8-flash-high",
+        "off": "gemini-3.8-flash-tiered",
+        "low": "gemini-3.8-flash-tiered",
+        "medium": "gemini-3.8-flash-tiered",
+        "high": "gemini-3.8-flash-tiered",
     },
     "gemini-3.7-flash": {
         "off": "gemini-3.7-flash-low",
@@ -189,8 +192,8 @@ _session_trajectory_map: dict[str, dict[str, str]] = {}
 
 # ── Model enums ────────────────────────────────────────────────────────────
 # The relay's `model_enum` wire label is the value it returns as `info.model` from
-# fetchAvailableModels. It is NOT derivable from the model id: gemini-3.8-flash-low
-# maps to MODEL_PLACEHOLDER_M320, not to the id with dashes replaced. Synthesising
+# fetchAvailableModels. It is NOT derivable from the model id: gemini-4-hydrogen-low
+# maps to MODEL_PLACEHOLDER_M527, not to the id with dashes replaced. Synthesising
 # one sends a value the relay does not recognise.
 #
 # Ported from pi-antigravity: a dynamic cache fed by discovery, persisted so a
@@ -200,12 +203,16 @@ _session_trajectory_map: dict[str, dict[str, str]] = {}
 MODEL_ENUM_STORE = HERMES_ROOT / "antigravity-model-enums.json"
 
 _STATIC_MODEL_ENUMS: dict[str, str] = {
-    # Gemini 3.8 Flash
-    "gemini-3.8-flash": "MODEL_PLACEHOLDER_M318",
-    "gemini-3.8-flash-high": "MODEL_PLACEHOLDER_M318",
-    "gemini-3.8-flash-medium": "MODEL_PLACEHOLDER_M319",
-    "gemini-3.8-flash-low": "MODEL_PLACEHOLDER_M320",
+    # Gemini 3.8 Flash (only the tiered runtime id is served; measured 2026-12-17)
     "gemini-3.8-flash-tiered": "MODEL_PLACEHOLDER_M322",
+    # Gemini 4 Hydrogen (measured 2026-12-17)
+    "gemini-4-hydrogen-low": "MODEL_PLACEHOLDER_M527",
+    "gemini-4-hydrogen-medium": "MODEL_PLACEHOLDER_M526",
+    "gemini-4-hydrogen-high": "MODEL_PLACEHOLDER_M525",
+    "gemini-4-hydrogen-xhigh": "MODEL_PLACEHOLDER_M528",
+    "gemini-4-hydrogen-tiered-high": "MODEL_PLACEHOLDER_M530",
+    "gemini-4-hydrogen-tiered-xhigh": "MODEL_PLACEHOLDER_M531",
+    "gemini-4-hydrogen-sonar": "MODEL_PLACEHOLDER_M578",
     # Gemini Pro / agent variants
     "gemini-pro-agent": "MODEL_PLACEHOLDER_M16",
     "gemini-3-flash-agent": "MODEL_PLACEHOLDER_M84",

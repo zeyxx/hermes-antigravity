@@ -78,27 +78,25 @@ def test_fallback_models_contains_expected_architectures():
 def test_resolve_runtime_model_mapping():
     # Public IDs route to suffixed runtime IDs (quota is attributed per
     # runtime ID; bare public IDs 429 even with quota remaining).
-    assert resolve_runtime_model("gemini-3.8-flash") == "gemini-3.8-flash-low"
-    assert resolve_runtime_model("antigravity/gemini-3.8-flash") == "gemini-3.8-flash-low"
-    assert resolve_runtime_model("gemini-3.8-flash", "high") == "gemini-3.8-flash-high"
-    assert resolve_runtime_model("gemini-3.8-flash", "medium") == "gemini-3.8-flash-medium"
+    assert resolve_runtime_model("gemini-3.8-flash") == "gemini-3.8-flash-tiered"
+    assert resolve_runtime_model("antigravity/gemini-3.8-flash") == "gemini-3.8-flash-tiered"
+    assert resolve_runtime_model("gemini-3.8-flash", "high") == "gemini-3.8-flash-tiered"
+    assert resolve_runtime_model("gemini-3.8-flash", "medium") == "gemini-3.8-flash-tiered"
     assert resolve_runtime_model("gemini-3.5-flash", "high") == "gemini-3-flash-agent"
     assert resolve_runtime_model("claude-sonnet-4-6") == "claude-sonnet-4-6"
     # Already-suffixed runtime IDs pass through unchanged
-    assert resolve_runtime_model("gemini-3.8-flash-low") == "gemini-3.8-flash-low"
+    assert resolve_runtime_model("gemini-4-hydrogen-low") == "gemini-4-hydrogen-low"
     # Unknown models pass through unchanged
     assert resolve_runtime_model("claude-3-7-sonnet") == "claude-3-7-sonnet"
     assert resolve_runtime_model("unknown-model") == "unknown-model"
 
 
 def test_resolve_runtime_model_effort_normalization():
-    assert resolve_runtime_model("gemini-3.8-flash", None) == "gemini-3.8-flash-low"
-    assert resolve_runtime_model("gemini-3.8-flash", "minimal") == "gemini-3.8-flash-low"
-    assert resolve_runtime_model("gemini-3.8-flash", "xhigh") == "gemini-3.8-flash-high"
-    assert resolve_runtime_model("gemini-3.8-flash", "bogus") == "gemini-3.8-flash-low"
-    assert set(MODEL_ROUTING["gemini-3.8-flash"].values()) >= {
-        "gemini-3.8-flash-low", "gemini-3.8-flash-medium", "gemini-3.8-flash-high",
-    }
+    assert resolve_runtime_model("gemini-3.8-flash", None) == "gemini-3.8-flash-tiered"
+    assert resolve_runtime_model("gemini-3.8-flash", "minimal") == "gemini-3.8-flash-tiered"
+    assert resolve_runtime_model("gemini-3.8-flash", "xhigh") == "gemini-3.8-flash-tiered"
+    assert resolve_runtime_model("gemini-3.8-flash", "bogus") == "gemini-3.8-flash-tiered"
+    assert set(MODEL_ROUTING["gemini-3.8-flash"].values()) == {"gemini-3.8-flash-tiered"}
 
 
 def test_stable_uuid_deterministic():
@@ -329,14 +327,14 @@ def _reset_model_enum_cache():
 def test_model_enum_is_not_derived_from_the_model_id():
     """The enum must come from discovery, never from mangling the id.
 
-    gemini-3.8-flash-low is MODEL_PLACEHOLDER_M320. The previous code sent
-    'gemini_3.8_flash_low', which the relay does not recognise.
+    gemini-4-hydrogen-low is MODEL_PLACEHOLDER_M527. The previous code sent
+    'gemini_4_hydrogen_low', which the relay does not recognise.
     """
     from models import get_model_enum
 
-    enum = get_model_enum("gemini-3.8-flash-low")
-    assert enum == "MODEL_PLACEHOLDER_M320"
-    assert enum != "gemini_3.8_flash_low"
+    enum = get_model_enum("gemini-4-hydrogen-low")
+    assert enum == "MODEL_PLACEHOLDER_M527"
+    assert enum != "gemini_4_hydrogen_low"
 
 
 def test_unknown_model_enum_is_none_not_invented():
@@ -357,8 +355,8 @@ def test_discovered_enum_overrides_the_static_table():
     from pathlib import Path
     models_mod.MODEL_ENUM_STORE = Path(tempfile.mkdtemp()) / "enums.json"
     try:
-        register_model_enum("gemini-3.8-flash-low", "MODEL_PLACEHOLDER_CUSTOM")
-        assert get_model_enum("gemini-3.8-flash-low") == "MODEL_PLACEHOLDER_CUSTOM"
+        register_model_enum("gemini-4-hydrogen-low", "MODEL_PLACEHOLDER_CUSTOM")
+        assert get_model_enum("gemini-4-hydrogen-low") == "MODEL_PLACEHOLDER_CUSTOM"
     finally:
         models_mod.MODEL_ENUM_STORE = original
         _reset_model_enum_cache()
