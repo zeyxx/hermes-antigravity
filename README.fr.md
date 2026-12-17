@@ -49,9 +49,13 @@ et les runs bruts dans [`docs/measurements/2026-12-16-agy-acp.md`](docs/measurem
 
 - **Pas de tool calling Hermes.** `agy` garde la boucle d'agent et exécute ses propres outils ;
   la surface d'outils et le prompt système Hermes ne s'appliquent pas.
-- **Les permissions ne vous sont pas montrées.** Un outil `edit` déclenche
-  `session/request_permission`, auquel le client ACP de Hermes répond `cancelled` sans condition
-  — l'édition échoue en silence. Un `ls -la` shell s'est exécuté sans rien demander.
+- **Les permissions ne vous sont pas montrées — et le gating dépend du contexte.** Dans un
+  cwd git, un `edit` et une commande shell non-lecture (`printf hi > exec-test.txt`)
+  déclenchent chacun `session/request_permission`, auquel le client ACP de Hermes répond
+  `cancelled` sans condition — ils échouent en silence. Dans un cwd `/tmp` simple, un `edit`
+  s'est exécuté sans aucune demande ; un `ls -la` en lecture seule s'exécute partout sans
+  demander. Une réponse client `allow` débloque une édition gardée (mesuré 2026-12-17), mais
+  le core Hermes n'a aucune surface pour vous la demander.
 - **Un catalogue différent, dépendant de la version.** Le picker interroge `session/new` en
   direct et ne garde aucun repli ; le catalogue est passé de 4 ids (1.5.30) à 20 (1.5.32) et
   n'est pas celui du relay ci-dessus.
