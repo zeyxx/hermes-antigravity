@@ -61,6 +61,26 @@ except ImportError:
 logger = logging.getLogger(__name__)
 
 
+def _system_as_opening_turn(request: dict[str, Any]) -> None:
+    """Move ``systemInstruction`` into an opening user/model exchange (#62).
+
+    The relay answers ``429 RESOURCE_EXHAUSTED`` to requests whose
+    ``systemInstruction`` carries the Hermes prompt, while quota is intact;
+    the same text sent as the first ``user`` turn answers 200 (measured in
+    issue #62). The prompt text itself is unchanged. Known limit: a fifth
+    call in a long turn can still 429 (not isolated in #62).
+    """
+    system = request.get("systemInstruction")
+    parts = [p for p in (system or {}).get("parts", []) if p.get("text")]
+    if not parts:
+        return
+    request.pop("systemInstruction", None)
+    opening = [{"role": "user", "parts": parts}]
+    if request.get("contents"):
+        opening.append({"role": "model", "parts": [{"text": "Understood."}]})
+    request["contents"] = opening + list(request.get("contents") or [])
+
+
 class ChatCompletionMessage:
     def __init__(
         self,
@@ -501,6 +521,8 @@ class AntigravityClient:
             labels=envelope["labels"],
             request_id=envelope["requestId"],
         )
+        # The relay 429s the Hermes prompt inside systemInstruction (#62).
+        _system_as_opening_turn(payload["request"])
 
         body_bytes = json.dumps(_to_well_formed(payload)).encode("utf-8")
 

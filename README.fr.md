@@ -110,6 +110,7 @@ prompt : geste opérateur, pas un test.
   - `gemini-2.5-flash`
   - `claude-sonnet-4-6` / `claude-opus-4-6-thinking`
 - **Routage de modèles** : les IDs publics sont convertis vers les IDs runtime suffixés sur lesquels Google impute le quota. Envoyer un ID public nu retourne 429 même avec du quota restant — le client route automatiquement, selon l'effort de réflexion.
+- **Prompt système en premier tour (#62)** : le prompt Hermes part comme premier tour `user` suivi d'un séparateur `model: "Understood."` au lieu de `systemInstruction`, car le relais répond `429 RESOURCE_EXHAUSTED` au prompt placé dans `systemInstruction` alors que le quota est intact. Le texte est inchangé. Limite connue : un cinquième appel dans un long tour peut encore 429 (non isolé).
 - **Enveloppe de session** : IDs de conversation/trajectoire stables plus labels de requête à chaque appel, pour une attribution multi-tours correcte.
 - **Plafonds de sortie par modèle** : `max_tokens` est borné au plafond de chaque famille (Claude 64000, gpt-oss 32768) au lieu d'échouer en HTTP 400.
 - **Assainissement strict des schémas** : les schémas d'outils sont purgés des mots-clés que Claude rejette (`anyOf`, `oneOf`, `allOf`, …) avant déclaration.

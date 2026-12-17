@@ -97,6 +97,7 @@ column and the checker keeps comparing against it.
 | `gemini-3.8-flash` / `-low` / `-medium` / `-high` | not served any more | not served | still routed by `MODEL_ROUTING`; a request answers **403 with an HTML error page**, not a JSON error. Unusable as a default until the family is remeasured | **1.9.0** | 2026-12-14 |
 | ACP `session/new` model list | 20 ids on 1.5.32 (4 ids on 1.5.30) — moves with the CLI version | not tracked | live `discover_models()` only; `static_models=()`, `fallback_models=()` | **1.9.0** | 2026-12-16 |
 | ACP permission request | `edit` → `session/request_permission`; `execute` (`ls -la`) ran without one | not tracked | core answers `cancelled` (no Hermes seam); the edit fails | **1.9.0** | 2026-12-16 |
+| System prompt placement (#62) | not measured | not tracked | `systemInstruction` moved into an opening `user` turn + `model: "Understood."` separator, applied in `client.py` | **post-1.9.0** | 2026-12-17 |
 
 ## ACP (`agy acp`) — measured 2026-12-16
 
@@ -140,6 +141,16 @@ The binary at `/home/user/.local/bin/agy` (214 MB, stripped Go ELF) also
 contains the string `996823801` repeated in build metadata
 (`googlefile:/google_src/files/996823801/`, `changelist 996823801`), and
 reports internal version `1.3.2.1` while `--version` prints `1.3.3`.
+
+## System prompt placement (#62) — measured 2026-11-18
+
+The relay answered `429 RESOURCE_EXHAUSTED` to requests whose `systemInstruction`
+carried the Hermes prompt while quota was intact; moving the same text into an
+opening `user` turn with a `model: "Understood."` separator answered 200 (#62).
+`client.py` now applies `_system_as_opening_turn` to the request right after
+`to_antigravity_payload`; `translator.py` still emits `systemInstruction` and its
+tests are unchanged. Known limit from the report: a fifth call in a long turn can
+still 429 (not isolated). Re-measure if the relay gate changes.
 
 ## TLS transport divergence (issue #35) — tuning removed
 
