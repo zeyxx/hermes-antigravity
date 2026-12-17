@@ -1,3 +1,8 @@
+> **Status (2026-12-17): superseded by v3.0.0.** The direct-OAuth provider was
+> removed because it impersonated Google's official client and led to account
+> bans. The plugin is ACP-only; `antigravity-acp` is its sole provider. This
+> record is kept for historical measurements and rationale.
+
 # Decision record — ACP vs direct-OAuth for the Antigravity provider
 
 **Status:** ACCEPTED — Phase A validated and signed off on 2026-12-16 by Titouan Corneloup (`@zeyxx`), scope: ACP as an opt-in provider (`antigravity-acp`) beside the direct-OAuth default, which stays unchanged; Phase B implementation authorised.

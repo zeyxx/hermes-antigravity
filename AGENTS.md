@@ -1,45 +1,41 @@
-# AGENTS.md — hermes-antigravity
+# Agent Notes
 
-Google Antigravity / Cloud Code Assist inference provider for Hermes Agent.
-A dependency-free Python `model-provider` plugin: profile in `__init__.py`,
-pure translators in `translator.py`/`models.py`, side effects behind explicit
-seams in `auth.py`/`client.py`/`accounts.py`, opt-in ACP provider in `acp.py`.
+This repository is an ACP-only Hermes model-provider plugin (`antigravity-acp`).
+The direct-OAuth transport was removed in v3.0.0; do not resurrect it, its
+wire client, credential storage, OAuth code, or official-client fingerprint.
 
-This file is the map. **`CONTRIBUTING.md` is canonical** for the workflow,
-the rules and the boundaries — read it before changing anything.
+## Layout
 
-## Commands (canonical)
+- `__init__.py` — registers the public `antigravity-acp` profile on Hermes
+  cores that provide `agent.acp_client`.
+- `acp.py` — `AntigravityACPProfile` + `AntigravityACPClient`, driving the
+  official CLI (`agy acp`). No environment reads; the Hermes core handles
+  command/arg overrides.
+- `tools/check_acp_only.py` — boundary guard (removed modules absent, no
+  `os.environ` reads in root modules, no direct provider registration).
+- `tools/run_tests.py` — stdlib test runner.
+- `tools/probe_agy_acp.py` — operator-run ACP probe; `--dry-run` launches
+  nothing.
+
+## Gates
 
 ```bash
-export PYTHONPATH=".:$HOME/.hermes/hermes-agent"   # `providers` lives in the Hermes core
-python3 tools/run_tests.py --collect-only
-python3 tools/run_tests.py --min-tests "$(python3 tools/run_tests.py --collect-only)"
-python3 tools/check_upstream_drift.py              # official CLI fingerprint vs models.py constants
-hermes plugins validate --json .                   # "ok" must be true
+PYTHONPATH=".:$HOME/.hermes/hermes-agent" python3 tools/run_tests.py
+python3 tools/check_acp_only.py
+uvx ruff@0.17.7 check .
+hermes plugins validate --json .
 ```
 
-No pytest, no third-party test deps — by design. Never add one.
+- Do not add third-party Python dependencies.
+- Code, tests, commits, and docstrings are English; user docs update both
+  README languages.
+- Never commit credentials or read secrets/environment variables in plugin
+  code.
+- Version changes are maintainer releases (bump `plugin.yaml` and
+  `pyproject.toml` in lockstep).
 
-## Structure
+## Provenance
 
-- `__init__.py` — provider profiles (`antigravity`, opt-in `antigravity-acp`), auth/refresh seams.
-- `auth.py` — Google OAuth PKCE flow, token cache, account registry wiring.
-- `accounts.py` — multi-account registry, profile-scoped via `HERMES_HOME`.
-- `client.py` — chat-completions transport, quota failover, 403 surfacing, system-prompt placement.
-- `acp.py` — opt-in provider over the official `agy acp` CLI (needs core `agent.acp_client`).
-- `quota.py` — pure quota core: parsers, formatting, selection rule; zero I/O.
-- `models.py` — catalog discovery, model-enum wire labels, core-version gate.
-- `translator.py` — pure Hermes ↔ Antigravity payload translation.
-- `_qrgen.py` — vendored, byte-identical Nayuki qrcodegen (MIT); never edit or lint it.
-- `tests/` — one module per source file plus provider registration; fakes in `tests/fakes/`.
-- `tools/` — suite, drift gate, release gate, guarded sync, operator diagnostics.
-- `docs/` — decisions, measurements, plans; `docs/archive/` keeps executed plans.
-- `UPSTREAM_DRIFT.md` — wire fields and checked dates; only the CLI fingerprint rows are automated.
-
-## Authority (when sources disagree)
-
-1. observed behaviour (run it, read the output)
-2. `hermes plugins validate` + the Hermes core on disk (`~/.hermes/hermes-agent`)
-3. `UPSTREAM_DRIFT.md` for wire values, `plugin.yaml` for version/floor metadata
-4. this file and `CONTRIBUTING.md`
-5. prose anywhere else
+The ACP integration replaced the direct transport that had been adapted from
+`pi-antigravity`; the direct code is intentionally absent. See `LICENSE` and
+the archived decision records under `docs/`.

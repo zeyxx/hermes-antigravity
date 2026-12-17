@@ -34,14 +34,11 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-# Hermetic home: the plugin stores accounts in $HERMES_HOME/antigravity-accounts.json
-# and the core credential pool in $HERMES_HOME/auth.json, so a suite run against
-# the developer's real home writes a fake "test@example.com" account into the
-# live credential pool (observed: `hermes auth status antigravity` served that
-# row while no real login existed). Always point HERMES_HOME at a throwaway
-# directory before any test module imports; the managed Python that runs this
-# repo already exports HERMES_HOME=/home/<user>/.hermes, so "unset" is not a
-# usable signal. Opt back in explicitly for the rare real-home diagnostic.
+# Hermetic home: tests must never touch the developer's real Hermes home
+# (credential pool, installed plugins). Always point HERMES_HOME at a
+# throwaway directory before any test module imports; the managed Python that
+# runs this repo already exports HERMES_HOME, so an unset variable is not a
+# usable guard. Opt back in explicitly only for real-home diagnostics.
 if os.environ.get("ANTIGRAVITY_TESTS_USE_REAL_HOME") != "1":
     import atexit
     import shutil
@@ -74,15 +71,7 @@ if os.environ.get("ANTIGRAVITY_TESTS_USE_REAL_HOME") != "1":
     atexit.register(shutil.rmtree, _HERMETIC_HOME, True)
 
 MODULES = (
-    "tests.test_translator",
-    "tests.test_models",
-    "tests.test_quota",
-    "tests.test_accounts",
-    "tests.test_hermes_auth_sync",
-    "tests.test_auth",
-    "tests.test_client",
     "tests.test_provider_registration",
-    "tests.test_tls_profile",
     "tests.test_release_gate",
     "tests.test_probe_agy_acp",
     "tests.test_acp_provider",
@@ -92,11 +81,9 @@ MODULES = (
 def _collect_callables(module_name: str, module: Any) -> list[tuple[str, Any]]:
     """Yield (label, callable) for module-level and class-level test functions.
 
-    Class-based tests matter: `test_accounts.py` groups its registry tests in
-    `TestAntigravityAccountRegistry` and `TestEdgeCases` (pytest `Test*`
-    classes, not `test_*` globals). A runner that only walks module globals
-    skips those whole classes without a word. That is silent coverage loss,
-    which is the failure mode this runner exists to prevent.
+    Class-based tests matter: a `Test*` class with `test_*` methods is
+    collected explicitly; a globals-only walker would skip it silently. That
+    is silent coverage loss, which this runner exists to prevent.
     """
     found: list[tuple[str, Any]] = []
     for attr in sorted(dir(module)):
@@ -127,7 +114,7 @@ def _ensure_paths() -> None:
 
     # Hermes' plugin loader re-execs this process through runpy, which REPLACES
     # sys.path and drops the plugin's own directory. Re-anchor it on every run so
-    # `import accounts` keeps resolving after any reload.
+    # `import acp` keeps resolving after any reload.
     if str(REPO_ROOT) not in sys.path:
         sys.path.insert(0, str(REPO_ROOT))
 
@@ -183,22 +170,7 @@ def main(argv: list[str] | None = None) -> int:
     failures: list[tuple[str, str]] = []
 
     def _reset_plugin_pool() -> None:
-        """Each test starts with an empty Antigravity plugin pool.
-
-        Credentials live in the shared Hermes credential pool (the hermetic
-        HERMES_HOME auth.json), not in per-test files, so tests would
-        otherwise inherit rows from earlier tests.
-        """
-        try:
-            from agent.credential_pool import load_pool
-
-            pool = load_pool("antigravity")
-            # Hermetic auth.json holds only test rows: clear them all, including
-            # env-sourced rows a test added on purpose.
-            while pool.entries():
-                pool.remove_index(len(pool.entries()))
-        except Exception:
-            pass
+        """Each test starts with no rows for the ACP provider (no credentials)."""
 
     for module_name in MODULES:
         try:

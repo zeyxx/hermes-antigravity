@@ -1,14 +1,15 @@
-"""ACP provider — the official Antigravity CLI (``agy acp``) as an opt-in Hermes provider.
+"""ACP provider — the official Antigravity CLI (``agy acp``) for Hermes Agent.
 
-The direct-OAuth ``antigravity`` provider stays the default. This module adds a second
-profile, ``antigravity-acp``, that drives the official Antigravity CLI over the Agent
-Client Protocol with the Hermes core's ``agent.acp_client.ACPClient``.
+This is the plugin's only provider, ``antigravity-acp`` (alias ``agy-acp``). It
+drives the official Antigravity CLI over the Agent Client Protocol through the
+Hermes core's ``agent.acp_client.ACPClient``; the direct-OAuth transport was
+removed in v3.0.0 because it impersonated Google's official client and led to
+account bans.
 
 Measured behaviour (issue #61, ``agy`` 1.5.30 → 1.5.32) is recorded in
-``docs/measurements/2026-12-16-agy-acp.md``; the capability ledger is
-``docs/decisions/2026-12-16-acp-vs-direct-oauth.md``. Under ACP the CLI owns the agent loop:
-Hermes' tools and system prompt do not apply, the core answers every permission request
-``cancelled``, and each turn spawns a process.
+``docs/measurements/2026-12-16-agy-acp.md``. Under ACP the CLI owns the agent
+loop: Hermes' tools and system prompt do not apply, the core answers every
+permission request ``cancelled``, and each turn spawns a process.
 """
 from __future__ import annotations
 
@@ -18,9 +19,8 @@ from typing import Any
 from providers.base import ProviderProfile
 
 try:
-    # ``agent.acp_client`` exists from Hermes core v0.22.6 only; the plugin floor is 0.20.0.
-    # On an older core this import fails, ACPClient stays None and __init__.py skips the ACP
-    # profile — the direct-OAuth provider keeps working.
+    # ``agent.acp_client`` exists from Hermes core v0.22.6 only; older cores
+    # fail this import and __init__.py registers no provider.
     from agent.acp_client import ACPClient
 except ImportError:  # pragma: no cover - exercised by test_acp_profile_absent_when_core_lacks_acp_client
     ACPClient = None  # type: ignore[assignment,misc]
@@ -83,7 +83,7 @@ if ACPClient is not None:
             return None
 
     class AntigravityACPProfile(ProviderProfile):
-        """Opt-in profile: the official Antigravity CLI over ACP (``agy acp``)."""
+        """Primary profile: the official Antigravity CLI over ACP (``agy acp``)."""
 
         def create_client(self, **client_kwargs: Any) -> Any:
             """Return the ACP client. The core passes the resolved command/args in kwargs."""
@@ -147,6 +147,8 @@ if ACPClient is not None:
             supports_model_listing=False,
             static_models=(),
             fallback_models=(),
+            # Legacy direct-OAuth variables, never read here; scrubbed from the ACP
+            # child environment if a user still exports them from v2.
             secret_env_vars=("ANTIGRAVITY_CLIENT_ID", "ANTIGRAVITY_CLIENT_SECRET"),
             auth_handler=antigravity_acp_auth_handler,
         )

@@ -163,8 +163,8 @@ def _load_repo_package(name: str):
 
 
 # ── Task 3: guarded registration ──────────────────────────────────────
-def test_acp_profile_absent_when_core_lacks_acp_client():
-    """On a core without ``agent.acp_client`` the package still registers OAuth only."""
+def test_no_provider_registers_when_core_lacks_acp_client():
+    """On a core without ``agent.acp_client`` the package registers nothing."""
     saved = sys.modules.get("agent.acp_client", "absent")
     sys.modules["agent.acp_client"] = None  # type: ignore[assignment]  # import raises ImportError
     try:
@@ -174,26 +174,17 @@ def test_acp_profile_absent_when_core_lacks_acp_client():
             sys.modules.pop("agent.acp_client", None)
         else:
             sys.modules["agent.acp_client"] = saved
-    assert getattr(mod, "antigravity", None) is not None, "OAuth provider must still register"
+    assert getattr(mod, "antigravity", None) is None, "direct provider must be gone"
     assert getattr(mod, "antigravity_acp", None) is None, "ACP provider must not register on old cores"
 
 
-def test_both_provider_ids_resolve_after_normal_registration():
-    if not _ACP_AVAILABLE:
-        profile = get_provider_profile("antigravity")
-        assert profile is not None and profile.name == "antigravity"
-        return
-    for provider in ("antigravity", "antigravity-acp"):
-        profile = get_provider_profile(provider)
-        assert profile is not None, f"{provider} missing from the registry"
+def test_acp_provider_id_resolves_after_normal_registration():
+    assert _ACP_AVAILABLE, "Hermes core test environment must provide agent.acp_client"
     acp_profile = get_provider_profile("antigravity-acp")
-    oauth_profile = get_provider_profile("antigravity")
     assert acp_profile is not None
-    assert oauth_profile is not None
     assert acp_profile.name == "antigravity-acp"
     assert "agy-acp" in acp_profile.aliases
     assert get_provider_profile("agy-acp") is acp_profile
-    assert oauth_profile.name == "antigravity"
 
 
 def test_create_client_accepts_client_kwargs():

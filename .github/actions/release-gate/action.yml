@@ -1,5 +1,5 @@
 name: Verify release
-description: Verify release versions, tests, and upstream drift before publication
+description: Verify release versions and tests before publication
 inputs:
   tag:
     description: Release tag to verify
@@ -7,9 +7,11 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Install Hermes core test dependency
+    - name: Install Hermes core test dependencies
       shell: bash
-      run: python -m pip install --quiet ruamel.yaml
+      # Same runtime deps as the CI tests job: acp_client imports openai;
+      # the ACP auth tests import hermes_cli.auth_commands -> httpx.
+      run: python -m pip install --quiet ruamel.yaml openai httpx
 
     - name: Verify release version
       shell: bash
@@ -31,6 +33,6 @@ runs:
         test "$count" -gt 0
         python tools/run_tests.py --min-tests "$count"
 
-    - name: Upstream drift check
+    - name: ACP-only boundary check
       shell: bash
-      run: python tools/check_upstream_drift.py
+      run: python tools/check_acp_only.py

@@ -9,7 +9,7 @@ name: Release
 #   2. git tag -a vX.Y.Z -m "..." && git push origin vX.Y.Z
 #   3. this workflow checks out the TAG (not main) and gates the release on:
 #      tag == plugin.yaml version == pyproject.toml version,
-#      the full test suite, and the upstream drift check.
+#      the full test suite, and the ACP-only boundary check.
 
 on:
   push:
@@ -47,5 +47,5 @@ jobs:
             --notes "Pinned commit: $sha
           Proof (verified by this workflow on the tagged tree before publishing):
           - test suite: $count collected, all passing (tools/run_tests.py)
-          - upstream drift: official CLI fingerprint (tools/check_upstream_drift.py)
+          - ACP-only boundary: no direct transport, no environment secret reads (tools/check_acp_only.py)
           - version files: plugin.yaml and pyproject.toml both carry ${tag#v}"

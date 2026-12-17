@@ -11,13 +11,17 @@ and coordinated disclosure follow the report.
 
 ## Secrets
 
-Never paste OAuth tokens, refresh tokens, or the contents of
-`~/.hermes/auth.json` or any legacy `antigravity-accounts.json` into issues, PRs
-or discussions. Redact harnesses and logs before sharing them.
+This plugin stores and reads no credentials. It does not read `auth.json`,
+credential pools, token files, browser profiles, or `os.environ`. The official
+CLI (`agy`) owns its sign-in session.
+
+Never paste OAuth tokens, refresh tokens, or any credential store contents into
+issues, PRs, or discussions. Redact logs before sharing them.
 
 ## Scope
 
-- In scope: credential handling (`auth.py`, `accounts.py`), token storage and
-  sync paths, request construction/redaction, the vendored `_qrgen.py`.
-- Out of scope: Google-side account enforcement and terms-of-service questions
-  (see the disclaimer in the README).
+- In scope: ACP integration (`acp.py`, `__init__.py`), command/argv handling
+  delegated to the Hermes core, and enforced absence of direct transport code
+  or environment secret reads (`tools/check_acp_only.py`).
+- Out of scope: Google-side account enforcement, terms-of-service questions,
+  and the CLI's own credential storage (see the disclaimer in the README).
