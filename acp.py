@@ -12,8 +12,9 @@ in ``docs/measurements/2026-12-17-hermes-acp-relay.md``. Under ACP the CLI
 owns the agent loop. The current Hermes core forwards the conversation and
 Hermes tool schemas as prompt text and parses ``<tool_call>`` blocks back into
 Hermes tool calls; when ``agy`` uses a native gated tool instead, the core
-answers ``session/request_permission`` with ``cancelled``. Each turn spawns a
-process.
+answers ``session/request_permission`` with ``cancelled`` unless
+``ANTIGRAVITY_ACP_PERMISSION=allow-once`` selects the offered ``allow_once``
+option (``allow_always`` is never selected). Each turn spawns a process.
 """
 from __future__ import annotations
 
@@ -59,6 +60,8 @@ if ACPClient is not None:
         default_args = ("acp",)
         command_env_vars = ("ANTIGRAVITY_ACP_COMMAND",)
         args_env_var = "ANTIGRAVITY_ACP_ARGS"
+        mode_env_var = "ANTIGRAVITY_ACP_MODE"
+        permission_env_var = "ANTIGRAVITY_ACP_PERMISSION"
         marker_base_url = "acp://antigravity-acp"
         placeholder_model = "acp"
         label = "Antigravity ACP"
@@ -154,7 +157,8 @@ if ACPClient is not None:
             process_args=("acp",),
             process_command_env_vars=("ANTIGRAVITY_ACP_COMMAND",),
             process_args_env_var="ANTIGRAVITY_ACP_ARGS",
-            env_vars=("ANTIGRAVITY_ACP_COMMAND", "ANTIGRAVITY_ACP_ARGS"),
+            env_vars=("ANTIGRAVITY_ACP_COMMAND", "ANTIGRAVITY_ACP_ARGS", "ANTIGRAVITY_ACP_MODE",
+                      "ANTIGRAVITY_ACP_PERMISSION"),
             supports_health_check=False,
             supports_model_listing=False,
             static_models=(),
