@@ -27,7 +27,7 @@ except ImportError:  # pragma: no cover - exercised by test_acp_profile_absent_w
 
 ACP_SIGNIN_HINT = (
     "antigravity-acp has no Hermes-side sign-in: the official Antigravity CLI owns it. "
-    "Run `agy` in a terminal to sign in, then use the provider."
+    "Run `agy login` in a terminal to sign in, then use the provider."
 )
 _ACP_UNSIGNED_MARKERS = ("not logged in", "sign in", "sign-in", "login", "unauthenticated")
 
