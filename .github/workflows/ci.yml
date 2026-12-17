@@ -48,10 +48,11 @@ jobs:
           echo "HERMES_CORE=$RUNNER_TEMP/hermes-agent" >> "$GITHUB_ENV"
 
       - name: Install Hermes core test dependencies
-        # The core's provider registry imports hermes_yaml via hermes_cli.plugins, and
-        # `agent.acp_client` imports `openai` types via its bridge module (needed by the
-        # antigravity-acp provider tests). Test environment dependencies, not plugin deps.
-        run: python -m pip install --quiet ruamel.yaml openai
+        # The core's provider registry imports hermes_yaml via hermes_cli.plugins,
+        # `agent.acp_client` imports `openai` types via its bridge module, and
+        # `hermes_cli.auth_commands` imports `httpx` (needed by the antigravity-acp tests).
+        # Test environment dependencies, not plugin deps.
+        run: python -m pip install --quiet ruamel.yaml openai httpx
 
       - name: Collect test count
         # Recorded before the run: a module that fails to import silently drops its
