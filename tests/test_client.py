@@ -94,6 +94,27 @@ def test_403_without_validation_details_still_reports_the_code():
             assert "not verified" not in message
 
 
+def test_403_html_page_reports_model_not_served_distinctly():
+    """A 403 HTML page must say the model is likely unserved, not dump raw HTML."""
+    client, _ = _client_with_registry()
+    html = b"<!doctype html><html><body><h1>403 Forbidden</h1></body></html>"
+    err = urllib.error.HTTPError(
+        "https://x", 403, "Forbidden", {}, _io.BytesIO(html))
+    with patch("models.DEFAULT_OPENER.open", side_effect=err):
+        try:
+            client.generate(model="gemini-3.8-flash", messages=[
+                {"role": "user", "content": "hi"}], stream=True)
+            raise AssertionError("expected a RuntimeError")
+        except RuntimeError as exc:
+            message = str(exc)
+            assert "HTTP 403" in message
+            assert "HTML page" in message
+            assert "not served" in message
+            assert "gemini-3.8-flash" in message
+            assert "not verified" not in message
+            assert "<html>" not in message
+
+
 def test_client_chat_completions_non_streaming():
     mock_auth = MagicMock()
     mock_auth.get_credentials.return_value = ("fake-token", "fake-project")

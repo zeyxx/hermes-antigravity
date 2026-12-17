@@ -647,6 +647,15 @@ class AntigravityClient:
                             f"  -> {validation_url}\n"
                             "Then re-run your command."
                         ) from err
+                    if err_body.lstrip().startswith("<"):
+                        # A 403 HTML page is the relay's answer for an unserved model
+                        # id (#67); surface that instead of dumping raw HTML.
+                        raise RuntimeError(
+                            f"Antigravity API HTTP {err.code}: the relay returned an HTML "
+                            "page, not JSON — the requested model is likely not served for "
+                            f"this account (model={runtime_model}; measured ids: "
+                            "UPSTREAM_DRIFT.md § Status)"
+                        ) from err
                     err_msg = err_body or "no body"
                     raise RuntimeError(f"Antigravity API HTTP {err.code}: {err_msg}") from err
                 elif err.code in (404, 500, 502, 503, 504):
