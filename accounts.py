@@ -123,6 +123,37 @@ def _pool_row_matches(row: dict[str, Any], account: "AccountRecord") -> bool:
     return bool(account.email) and account.email in label
 
 
+_PLUGIN_POOL_SOURCE = "manual:antigravity_pkce"
+
+
+def _pool_row_email(row: dict[str, Any]) -> str:
+    """Email identifying a plugin-owned pool row (``extra.email``, else label)."""
+    extra = row.get("extra") if isinstance(row.get("extra"), dict) else {}
+    email = str(extra.get("email") or "")
+    if email:
+        return email
+    label = str(row.get("label") or "")
+    return label.rsplit("-oauth-", 1)[0] if "-oauth-" in label else label
+
+
+def _prune_stale_pool_rows(rows: list[Any], known_emails: set[str]) -> list[Any]:
+    """Drop plugin-owned OAuth rows whose account is no longer in the registry.
+
+    Rows from other sources (env/api-key, other providers) are left alone: the
+    plugin only owns the rows it created (``manual:antigravity_pkce``). Without
+    this, a removed account stayed in the pool and could win selection again
+    after the registry/``auth.json`` sync re-ran.
+    """
+    kept: list[Any] = []
+    for row in rows:
+        if isinstance(row, dict) and str(row.get("source") or "") == _PLUGIN_POOL_SOURCE:
+            email = _pool_row_email(row)
+            if email and email not in known_emails:
+                continue
+        kept.append(row)
+    return kept
+
+
 def _atomic_write_auth_json(path: Path, payload: dict[str, Any]) -> None:
     """Write auth.json atomically with 0600 perms (never a half-written store)."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -153,6 +184,7 @@ def sync_active_account_to_hermes_auth(
     """
     try:
         account = registry.get_account()
+        known_emails = {a.email for a in registry.list_accounts() if a.email}
         creds = account.credentials if account else {}
         usable = bool(account and (creds.get("access_token") or creds.get("refresh_token")))
         if not usable:
@@ -163,13 +195,23 @@ def sync_active_account_to_hermes_auth(
         )
         if not usable:
             # No active account: drop a stale singleton instead of advertising
-            # credentials for an account that no longer exists. Pool rows are
-            # the pool's own business (pool logout owns them) and are kept.
+            # credentials for an account that no longer exists. Plugin-owned
+            # OAuth rows of vanished accounts are pruned too; env/api-key rows
+            # belong to the pool and are kept.
             if path.is_file():
                 store = json.loads(path.read_text(encoding="utf-8"))
+                changed = False
                 providers = store.get("providers") if isinstance(store, dict) else None
                 if isinstance(providers, dict) and "antigravity" in providers:
                     providers.pop("antigravity", None)
+                    changed = True
+                pool = store.get("credential_pool") if isinstance(store, dict) else None
+                if isinstance(pool, dict) and isinstance(pool.get("antigravity"), list):
+                    pruned = _prune_stale_pool_rows(pool["antigravity"], known_emails)
+                    if pruned != pool["antigravity"]:
+                        pool["antigravity"] = pruned
+                        changed = True
+                if changed:
                     _atomic_write_auth_json(path, store)
             return False
 
@@ -192,6 +234,8 @@ def sync_active_account_to_hermes_auth(
         rows = pool.get("antigravity")
         if not isinstance(rows, list):
             rows = pool["antigravity"] = []
+        rows = _prune_stale_pool_rows(rows, known_emails)
+        pool["antigravity"] = rows
         fresh_row = _hermes_pool_row(account)
         for row in rows:
             if isinstance(row, dict) and _pool_row_matches(row, account):
@@ -344,6 +388,9 @@ class AntigravityAccountRegistry:
             if self._data.get("active_account") == account_id:
                 self._data["active_account"] = next(iter(self._data["accounts"]), None)
             self._save()
+            # Prune the removed account's auth.json mirrors (singleton + pool row)
+            # so a stale credential cannot win selection again.
+            self.sync_hermes_auth()
             return True
         return False
 
