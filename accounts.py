@@ -1,33 +1,33 @@
-"""Multi-account registry for Google Antigravity OAuth in Hermes Agent.
+"""Credential-pool backed account view for Google Antigravity.
 
-Handles account storage, active account selection, and edge-case
-detection (expired tokens, refresh failures, email mismatch).
+Hermes's credential pool is the single store for OAuth tokens. This module
+keeps the account-facing API (``AccountRecord``, ``AntigravityAccountRegistry``)
+as a thin view over ``agent.credential_pool.load_pool("antigravity")`` rows
+created by the provider's ``auth_handler``. It never reads or writes
+``auth.json`` directly, never keeps a second token file, and never refreshes
+tokens: row persistence goes through the pool's public admin methods, and
+rotation goes through the provider's ``refresh_credential`` hook.
 """
 from __future__ import annotations
 
 import hashlib
-import json
 import logging
 import os
-import tempfile
 import time
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 logger = logging.getLogger(__name__)
 
-# Current registry format version
-REGISTRY_VERSION = 2
+POOL_PROVIDER = "antigravity"
+PLUGIN_POOL_SOURCE = "manual:antigravity_pkce"
+ANTIGRAVITY_AUTH_BASE_URL = "https://daily-cloudcode-pa.googleapis.com"
 
-# Paths
+
 def _hermes_home() -> Path:
-    """Hermes home for the *current* profile, resolved at call time.
-
-    Uses ``get_hermes_home`` (context-aware) so a profile never reads or
-    writes another profile's registry. Falls back to the env/platform default
-    only when the core helper is unavailable (standalone/test use).
-    """
+    """Hermes home for the *current* profile, resolved at call time."""
     try:
         from hermes_constants import get_hermes_home
 
@@ -38,7 +38,6 @@ def _hermes_home() -> Path:
 
 
 HERMES_ROOT = _hermes_home()
-DEFAULT_REGISTRY_PATH = HERMES_ROOT / "antigravity-accounts.json"
 
 
 def _account_id_from_email(email: str) -> str:
@@ -46,18 +45,8 @@ def _account_id_from_email(email: str) -> str:
     return hashlib.sha256(email.lower().strip().encode("utf-8")).hexdigest()[:16]
 
 
-# ── Hermes standard credentials sync ──────────────────────────────
-# Hermes core reads provider credentials from ~/.hermes/auth.json
-# (``providers.<id>`` singleton + ``credential_pool``), while this plugin
-# keeps the multi-account truth in antigravity-accounts.json next to it.
-# Without a sync, `hermes auth status antigravity` reports "logged out"
-# despite a live registry account (nothing ever wrote auth.json).
-
-ANTIGRAVITY_AUTH_BASE_URL = "https://daily-cloudcode-pa.googleapis.com"
-
-
 def _expires_at_iso(credentials: dict[str, Any]) -> str | None:
-    """Registry epoch -> Hermes native ISO-8601 expiry (None when unknown)."""
+    """Registry epoch -> pool ISO-8601 expiry, or accept an ISO string as-is."""
     raw = credentials.get("expires_at")
     if isinstance(raw, str) and "T" in raw:
         return raw
@@ -69,189 +58,106 @@ def _expires_at_iso(credentials: dict[str, Any]) -> str | None:
         return None
 
 
-def _hermes_auth_state(account: "AccountRecord") -> dict[str, Any]:
-    """Active account as a Hermes native ``providers.antigravity`` state."""
-    creds = account.credentials
-    state: dict[str, Any] = {
-        "access_token": creds.get("access_token", ""),
-        "refresh_token": creds.get("refresh_token", ""),
-        "expires_at": _expires_at_iso(creds),
-        "project_id": creds.get("project_id", "antigravity-default"),
-        "email": account.email,
-    }
-    return {k: v for k, v in state.items() if v not in ("", None)}
+def _expires_at_ms(credentials: dict[str, Any]) -> int | None:
+    raw = credentials.get("expires_at")
+    if raw is None:
+        return None
+    try:
+        if isinstance(raw, str) and "T" in raw:
+            return int(datetime.fromisoformat(raw.replace("Z", "+00:00")).timestamp() * 1000)
+        return int(float(raw) * 1000)
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
 
 
-def _hermes_pool_row(account: "AccountRecord") -> dict[str, Any]:
-    """Active account as a ``credential_pool.antigravity`` row.
-
-    The status path leases rows via ``agent.credential_pool.load_pool``
-    (not ``providers.*``), so the row must carry the same token material.
-    """
-    creds = account.credentials
-    expires_iso = _expires_at_iso(creds)
-    expires_ms = None
-    if expires_iso:
-        try:
-            expires_ms = int(datetime.fromisoformat(expires_iso).timestamp() * 1000)
-        except ValueError:
-            expires_ms = None
-    row: dict[str, Any] = {
-        "id": account.account_id[:6],
-        "label": f"{account.email}-oauth-1",
-        "auth_type": "oauth",
-        "priority": 0,
-        "source": "manual:antigravity_pkce",
-        "access_token": creds.get("access_token", ""),
-        "refresh_token": creds.get("refresh_token") or None,
-        "base_url": ANTIGRAVITY_AUTH_BASE_URL,
-        "expires_at": expires_iso,
-        "expires_at_ms": expires_ms,
-        "extra": {
-            "project_id": creds.get("project_id", "antigravity-default"),
-            "email": account.email,
-        },
-    }
-    return {k: v for k, v in row.items() if v is not None}
+def _pool():
+    """The Hermes credential pool for Antigravity, or raise when core is absent."""
+    try:
+        from agent.credential_pool import load_pool
+    except ImportError as exc:  # pragma: no cover - plugin runs inside Hermes
+        raise RuntimeError(
+            "Hermes credential pool is unavailable: this plugin requires Hermes core"
+        ) from exc
+    return load_pool(POOL_PROVIDER)
 
 
-def _pool_row_matches(row: dict[str, Any], account: "AccountRecord") -> bool:
-    extra = row.get("extra") if isinstance(row.get("extra"), dict) else {}
-    if (extra.get("email") or "") == account.email:
-        return True
-    label = str(row.get("label") or "")
-    return bool(account.email) and account.email in label
+def _is_plugin_row(row: Any) -> bool:
+    return getattr(row, "source", "") == PLUGIN_POOL_SOURCE
 
 
-_PLUGIN_POOL_SOURCE = "manual:antigravity_pkce"
-
-
-def _pool_row_email(row: dict[str, Any]) -> str:
-    """Email identifying a plugin-owned pool row (``extra.email``, else label)."""
-    extra = row.get("extra") if isinstance(row.get("extra"), dict) else {}
-    email = str(extra.get("email") or "")
+def _row_email(row: Any) -> str:
+    extra = getattr(row, "extra", None) or {}
+    email = str(extra.get("email") or "").strip()
     if email:
-        return email
-    label = str(row.get("label") or "")
-    return label.rsplit("-oauth-", 1)[0] if "-oauth-" in label else label
+        return email.lower()
+    label = str(getattr(row, "label", "") or "")
+    return (label.rsplit("-oauth-", 1)[0] if "-oauth-" in label else label).lower()
 
 
-def _prune_stale_pool_rows(rows: list[Any], known_emails: set[str]) -> list[Any]:
-    """Drop plugin-owned OAuth rows whose account is no longer in the registry.
-
-    Rows from other sources (env/api-key, other providers) are left alone: the
-    plugin only owns the rows it created (``manual:antigravity_pkce``). Without
-    this, a removed account stayed in the pool and could win selection again
-    after the registry/``auth.json`` sync re-ran.
-    """
-    kept: list[Any] = []
-    for row in rows:
-        if isinstance(row, dict) and str(row.get("source") or "") == _PLUGIN_POOL_SOURCE:
-            email = _pool_row_email(row)
-            if email and email not in known_emails:
-                continue
-        kept.append(row)
-    return kept
-
-
-def _atomic_write_auth_json(path: Path, payload: dict[str, Any]) -> None:
-    """Write auth.json atomically with 0600 perms (never a half-written store)."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=".auth-", dir=str(path.parent))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(payload, f, indent=2)
-        os.chmod(tmp_name, 0o600)
-        os.replace(tmp_name, path)
-    finally:
+def _row_to_record(row: Any) -> "AccountRecord":
+    extra = getattr(row, "extra", None) or {}
+    email = _row_email(row) or f"account-{getattr(row, 'id', 'unknown')}"
+    creds: dict[str, Any] = {
+        "access_token": getattr(row, "access_token", "") or "",
+        "refresh_token": getattr(row, "refresh_token", "") or "",
+        "project_id": extra.get("project_id") or "antigravity-default",
+    }
+    expires_ms = getattr(row, "expires_at_ms", None)
+    if expires_ms:
         try:
-            os.unlink(tmp_name)
-        except OSError:
+            creds["expires_at"] = float(expires_ms) / 1000.0
+        except (TypeError, ValueError):
             pass
+    created_at = extra.get("created_at")
+    last_used = extra.get("last_used")
+    return AccountRecord(
+        email=email,
+        credentials=creds,
+        account_id=_account_id_from_email(email),
+        created_at=float(created_at) if created_at else None,
+        last_used=float(last_used) if last_used else None,
+    )
 
 
-def sync_active_account_to_hermes_auth(
-    registry: "AntigravityAccountRegistry",
-    auth_path: Path | str | None = None,
-) -> bool:
-    """Mirror the registry's active account into Hermes ``auth.json``.
+def _plugin_entries(pool: Any) -> list[tuple[int, Any]]:
+    """(1-based pool index, row) for plugin-owned rows, in pool order."""
+    return [
+        (index, row)
+        for index, row in enumerate(pool.entries(), start=1)
+        if _is_plugin_row(row)
+    ]
 
-    Writes the ``providers.antigravity`` singleton plus one
-    ``credential_pool.antigravity`` row (upserted by email, other rows and
-    other providers preserved, ``active_provider`` untouched). Returns
-    True when a usable active account was synced. Never raises: auth.json
-    must not take the registry (or the status path) down with it.
-    """
-    try:
-        account = registry.get_account()
-        known_emails = {a.email for a in registry.list_accounts() if a.email}
-        creds = account.credentials if account else {}
-        usable = bool(account and (creds.get("access_token") or creds.get("refresh_token")))
-        if not usable:
-            account = None
 
-        path = Path(auth_path).expanduser() if auth_path else (
-            registry.registry_path.parent / "auth.json"
-        )
-        if not usable:
-            # No active account: drop a stale singleton instead of advertising
-            # credentials for an account that no longer exists. Plugin-owned
-            # OAuth rows of vanished accounts are pruned too; env/api-key rows
-            # belong to the pool and are kept.
-            if path.is_file():
-                store = json.loads(path.read_text(encoding="utf-8"))
-                changed = False
-                providers = store.get("providers") if isinstance(store, dict) else None
-                if isinstance(providers, dict) and "antigravity" in providers:
-                    providers.pop("antigravity", None)
-                    changed = True
-                pool = store.get("credential_pool") if isinstance(store, dict) else None
-                if isinstance(pool, dict) and isinstance(pool.get("antigravity"), list):
-                    pruned = _prune_stale_pool_rows(pool["antigravity"], known_emails)
-                    if pruned != pool["antigravity"]:
-                        pool["antigravity"] = pruned
-                        changed = True
-                if changed:
-                    _atomic_write_auth_json(path, store)
-            return False
+def _new_row(
+    email: str,
+    credentials: dict[str, Any],
+    *,
+    label: str | None,
+    created_at: float,
+    last_used: float,
+) -> Any:
+    from agent.credential_pool import PooledCredential
 
-        if path.is_file():
-            store = json.loads(path.read_text(encoding="utf-8"))
-            if not isinstance(store, dict):
-                logger.debug("auth sync: %s is not a JSON object; skipping", path)
-                return False
-        else:
-            store = {"version": 1, "providers": {}}
-
-        providers = store.get("providers")
-        if not isinstance(providers, dict):
-            providers = store["providers"] = {}
-        providers["antigravity"] = _hermes_auth_state(account)
-
-        pool = store.get("credential_pool")
-        if not isinstance(pool, dict):
-            pool = store["credential_pool"] = {}
-        rows = pool.get("antigravity")
-        if not isinstance(rows, list):
-            rows = pool["antigravity"] = []
-        rows = _prune_stale_pool_rows(rows, known_emails)
-        pool["antigravity"] = rows
-        fresh_row = _hermes_pool_row(account)
-        for row in rows:
-            if isinstance(row, dict) and _pool_row_matches(row, account):
-                row.update({k: v for k, v in fresh_row.items() if k != "extra"})
-                merged_extra = dict(row.get("extra") or {})
-                merged_extra.update(fresh_row["extra"])
-                row["extra"] = merged_extra
-                break
-        else:
-            rows.append(fresh_row)
-
-        _atomic_write_auth_json(path, store)
-        return True
-    except Exception as exc:
-        logger.debug("auth sync failed (non-fatal): %s", exc)
-        return False
+    creds = credentials or {}
+    return PooledCredential(
+        provider=POOL_PROVIDER,
+        id=uuid.uuid4().hex[:6],
+        label=label or f"{email}-oauth-1",
+        auth_type="oauth",
+        priority=0,
+        source=PLUGIN_POOL_SOURCE,
+        access_token=creds.get("access_token", "") or "",
+        refresh_token=creds.get("refresh_token") or None,
+        base_url=ANTIGRAVITY_AUTH_BASE_URL,
+        expires_at=_expires_at_iso(creds),
+        expires_at_ms=_expires_at_ms(creds),
+        extra={
+            "project_id": creds.get("project_id", "antigravity-default"),
+            "email": email,
+            "created_at": created_at,
+            "last_used": last_used,
+        },
+    )
 
 
 class AccountRecord:
@@ -296,7 +202,7 @@ class AccountRecord:
         if not self.credentials.get("access_token"):
             return True
         expires_at = self.credentials.get("expires_at", 0)
-        return time.time() > expires_at - 300  # 5-min buffer
+        return time.time() > float(expires_at) - 300  # 5-min buffer
 
     @property
     def has_refresh_token(self) -> bool:
@@ -304,203 +210,177 @@ class AccountRecord:
 
 
 class AntigravityAccountRegistry:
-    """Manages multiple Antigravity accounts with persistent storage."""
+    """View over plugin-owned rows in Hermes's Antigravity credential pool."""
 
     def __init__(self, registry_path: Path | str | None = None) -> None:
-        if registry_path is None:
-            registry_path = _hermes_home() / "antigravity-accounts.json"
-        self.registry_path = Path(registry_path).expanduser()
-        self._data: dict[str, Any] = {"version": REGISTRY_VERSION, "active_account": None, "accounts": {}}
-        self._load()
+        # Kept for call-site compatibility. No credential file is read or
+        # written: the Hermes credential pool owns persistence.
+        self.registry_path = Path(registry_path).expanduser() if registry_path else None
 
-    def _load(self) -> None:
-        """Load registry from disk.
+    def _records_with_rows(self) -> list[tuple[Any, "AccountRecord"]]:
+        return [(row, _row_to_record(row)) for _, row in _plugin_entries(_pool())]
 
-        Hermes is the only credential source: a missing or unrecognisable
-        registry is left empty instead of scanning other tools' files.
-        """
-        if not self.registry_path.is_file():
-            return
-
-        try:
-            with open(self.registry_path, "r", encoding="utf-8") as f:
-                raw = f.read().strip()
-                if not raw:
-                    return
-                data = json.loads(raw)
-            if not isinstance(data, dict):
-                return
-
-            if data.get("version") == REGISTRY_VERSION:
-                self._data = data
-                self.sync_hermes_auth()
-            else:
-                logger.warning(
-                    "Registry version mismatch (expected %d, got %s) — starting empty",
-                    REGISTRY_VERSION,
-                    data.get("version"),
-                )
-        except Exception as exc:
-            logger.debug("Failed to load registry: %s", exc)
-
-    def _save(self) -> None:
-        """Persist registry to disk with 0600 permissions."""
-        self.registry_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(self.registry_path, "w", encoding="utf-8") as f:
-            json.dump(self._data, f, indent=2)
-        try:
-            os.chmod(self.registry_path, 0o600)
-        except Exception:
-            pass
-        self.sync_hermes_auth()
-
-    def sync_hermes_auth(self) -> bool:
-        """Mirror the active account into Hermes ``auth.json`` (see module note)."""
-        return sync_active_account_to_hermes_auth(self)
+    def _find(self, email_or_id: str) -> tuple[int, Any, "AccountRecord"] | None:
+        wanted = str(email_or_id or "").lower().strip()
+        for index, row in _plugin_entries(_pool()):
+            record = _row_to_record(row)
+            if wanted in (
+                record.account_id.lower(),
+                record.email,
+                str(getattr(row, "id", "")).lower(),
+                str(getattr(row, "label", "")).lower(),
+            ):
+                return index, row, record
+        return None
 
     # ── Account CRUD ──────────────────────────────────────────────
 
-    def add_account(self, email: str, credentials: dict[str, Any]) -> AccountRecord:
-        """Add or update an account with the given email and credentials."""
-        account_id = _account_id_from_email(email)
-        existing = self._data["accounts"].get(account_id)
-        created_at = existing.get("created_at", time.time()) if existing else time.time()
+    def add_account(
+        self,
+        email: str,
+        credentials: dict[str, Any],
+        *,
+        label: str | None = None,
+    ) -> AccountRecord:
+        """Add or update an account's credential-pool row and make it active."""
+        pool = _pool()
+        normalized = (email or "unknown@unknown").lower().strip()
+        created_at = time.time()
+        existing = self._find(normalized)
+        keep_label = label
+        if existing is not None:
+            index, old_row, old_record = existing
+            created_at = old_record.created_at
+            keep_label = label or getattr(old_row, "label", None)
+            pool.remove_index(index)
 
-        account = AccountRecord(
-            email=email,
-            credentials=credentials,
-            account_id=account_id,
+        now = time.time()
+        row = _new_row(
+            normalized,
+            credentials,
+            label=keep_label,
             created_at=created_at,
-            last_used=time.time(),
+            last_used=now,
         )
-        self._data["accounts"][account_id] = account.to_dict()
-        self._data["active_account"] = account_id
-        self._data["_pool_managed"] = True
-        self._save()
-        return account
+        pool.add_entry(row)
+        pool.move_entry(row.id, 0)
+        return AccountRecord(
+            email=normalized,
+            credentials=credentials,
+            account_id=_account_id_from_email(normalized),
+            created_at=created_at,
+            last_used=now,
+        )
 
     def remove_account(self, email_or_id: str) -> bool:
-        """Remove an account by email or account_id. Returns True if found and removed."""
-        account_id = self._resolve_account_id(email_or_id)
-        if account_id and account_id in self._data["accounts"]:
-            del self._data["accounts"][account_id]
-            # Clear active_account if it was this one
-            if self._data.get("active_account") == account_id:
-                self._data["active_account"] = next(iter(self._data["accounts"]), None)
-            self._save()
-            # Prune the removed account's auth.json mirrors (singleton + pool row)
-            # so a stale credential cannot win selection again.
-            self.sync_hermes_auth()
-            return True
-        return False
+        """Remove an account row. Returns True if found and removed."""
+        found = self._find(email_or_id)
+        if found is None:
+            return False
+        index, _, _ = found
+        _pool().remove_index(index)
+        return True
 
     def get_account(self, email_or_id: str | None = None) -> AccountRecord | None:
-        """Get an account by email/id, or the active account if None specified."""
-        if email_or_id is None:
-            account_id = self._data.get("active_account")
-        else:
-            account_id = self._resolve_account_id(email_or_id)
-
-        if account_id and account_id in self._data["accounts"]:
-            return AccountRecord.from_dict(self._data["accounts"][account_id])
-        return None
+        """Get an account by email/id, or the active (first) account."""
+        if email_or_id is not None:
+            found = self._find(email_or_id)
+            return found[2] if found else None
+        entries = _plugin_entries(_pool())
+        return _row_to_record(entries[0][1]) if entries else None
 
     def list_accounts(self) -> list[AccountRecord]:
         """Return all accounts sorted by last_used descending."""
-        accounts = [
-            AccountRecord.from_dict(data)
-            for data in self._data["accounts"].values()
-        ]
-        return sorted(accounts, key=lambda a: a.last_used, reverse=True)
+        records = [record for _, record in self._records_with_rows()]
+        return sorted(records, key=lambda a: a.last_used, reverse=True)
 
     def set_active(self, email_or_id: str) -> AccountRecord | None:
-        """Set the active account by email or account_id."""
-        account_id = self._resolve_account_id(email_or_id)
-        if account_id and account_id in self._data["accounts"]:
-            self._data["active_account"] = account_id
-            self._data["accounts"][account_id]["last_used"] = time.time()
-            self._save()
-            return AccountRecord.from_dict(self._data["accounts"][account_id])
-        return None
+        """Make the matching row first in pool priority and touch it."""
+        found = self._find(email_or_id)
+        if found is None:
+            return None
+        _, row, record = found
+        pool = _pool()
+        now = time.time()
+        pool.move_entry(row.id, 0)
+        pool.set_extra(row.id, last_used=now)
+        record.last_used = now
+        return record
 
     def update_credentials(self, email_or_id: str, credentials: dict[str, Any]) -> None:
-        """Update credentials for an existing account."""
-        account_id = self._resolve_account_id(email_or_id)
-        if account_id and account_id in self._data["accounts"]:
-            self._data["accounts"][account_id]["credentials"] = credentials
-            self._data["accounts"][account_id]["last_used"] = time.time()
-            self._save()
+        """Replace an existing account row's credentials at its current position."""
+        found = self._find(email_or_id)
+        if found is None:
+            return
+        index, old_row, old_record = found
+        pool = _pool()
+        label = getattr(old_row, "label", None)
+        pool.remove_index(index)
+        row = _new_row(
+            old_record.email,
+            credentials,
+            label=label,
+            created_at=old_record.created_at,
+            last_used=time.time(),
+        )
+        pool.add_entry(row)
+        # add_entry appends; restore the old 0-based position (active stays active).
+        pool.move_entry(row.id, index - 1)
 
     def next_untried_account(
         self, tried_account_ids: set[str] | None = None
     ) -> AccountRecord | None:
-        """Return the least-recently-used account not already tried, and make it active.
+        """Return an account not already tried and make it active.
 
-        Used when the relay returns a hard quota wall (HTTP 429): retrying the
-        same exhausted account only burns the backoff budget, so the caller
-        switches account and retries once. Same failover discipline as
-        pi-antigravity's ``failoverToNextAccount`` pioneered; implemented here
-        against the relay's 429. Accounts without a usable refresh token are
-        skipped rather than handed back, because switching to one cannot
-        recover the session.
+        Accounts without a usable access token or refresh token are skipped:
+        switching to one cannot recover the request.
         """
         tried = tried_account_ids or set()
-        for account in self.list_accounts():  # least-recently-used first
+        for account in self.list_accounts():
             if account.account_id in tried:
                 continue
             if not account.credentials.get("access_token") and not account.has_refresh_token:
                 continue
-            self.set_active(account.account_id)
-            return account
+            if self.set_active(account.email) is not None:
+                return account
+            return None
         return None
 
     def touch(self, email_or_id: str | None = None) -> None:
-        """Update last_used timestamp for an account."""
-        account_id = self._resolve_account_id(email_or_id) if email_or_id else self._data.get("active_account")
-        if account_id and account_id in self._data["accounts"]:
-            self._data["accounts"][account_id]["last_used"] = time.time()
-            self._save()
+        """Update last_used metadata for an account row."""
+        found = self._find(email_or_id) if email_or_id else None
+        if found is None and email_or_id is None:
+            entries = _plugin_entries(_pool())
+            if not entries:
+                return
+            index, row = entries[0]
+            found = (index, row, _row_to_record(row))
+        if found is not None:
+            _pool().set_extra(found[1].id, last_used=time.time())
 
     # ── Helpers ───────────────────────────────────────────────────
 
-    def _resolve_account_id(self, email_or_id: str) -> str | None:
-        """Resolve an email or account_id to a canonical account_id."""
-        # Direct match
-        if email_or_id in self._data["accounts"]:
-            return email_or_id
-        # Email match
-        target_id = _account_id_from_email(email_or_id)
-        if target_id in self._data["accounts"]:
-            return target_id
-        # Case-insensitive email scan
-        email_lower = email_or_id.lower().strip()
-        for aid, data in self._data["accounts"].items():
-            if data.get("email", "").lower() == email_lower:
-                return aid
-        return None
-
     @property
     def active_account_id(self) -> str | None:
-        return self._data.get("active_account")
+        entries = _plugin_entries(_pool())
+        return _row_to_record(entries[0][1]).account_id if entries else None
 
-    # ── Registry cleanup ──────────────────────────────────────────
+    # ── Pool cleanup ──────────────────────────────────────────────
 
     def clean(
         self,
         dry_run: bool = False,
         dedup: bool = False,
     ) -> dict[str, Any]:
-        """Remove stale and (optionally) duplicate accounts.
+        """Remove stale and (optionally) duplicate plugin-owned pool rows.
 
-        Stale = no refresh token and no usable (non-expired) access token.
-        Duplicates are detected by normalized email, keeping the most
-        recently used account. At least one account is always retained.
-        Never touches the credential pool — only this registry file.
-
-        Returns a summary dict. When ``dry_run`` is True the registry is
-        not persisted.
+        Stale = no refresh token and no usable access token. Duplicates are
+        detected by normalized email, keeping the most recently used account.
+        At least one account is always retained. Only plugin-owned rows
+        (``manual:antigravity_pkce``) are considered.
         """
-        accounts = self.list_accounts()
+        entries = self._records_with_rows()
+        accounts = [record for _, record in entries]
         before = len(accounts)
         stale_ids: set[str] = set()
         dup_ids: set[str] = set()
@@ -522,7 +402,7 @@ class AntigravityAccountRegistry:
 
         to_remove = stale_ids | dup_ids
 
-        # Never empty the registry: keep at least one account.
+        # Never empty the pool: retain at least one account.
         if to_remove and len(to_remove) >= len(accounts):
             best = max(accounts, key=lambda a: a.last_used)
             to_remove.discard(best.account_id)
@@ -533,17 +413,16 @@ class AntigravityAccountRegistry:
         id_to_email = {a.account_id: a.email for a in accounts}
         removed_emails = [id_to_email[aid] for aid in removed_ids]
 
-        if not dry_run:
-            for aid in to_remove:
-                self._data["accounts"].pop(aid, None)
-            active = self._data.get("active_account")
-            if active in to_remove:
-                remaining = [a for a in accounts if a.account_id not in to_remove]
-                self._data["active_account"] = (
-                    remaining[0].account_id if remaining else next(iter(self._data["accounts"]), None)
-                )
-            if to_remove:
-                self._save()
+        if not dry_run and to_remove:
+            pool = _pool()
+            # Remove from the highest pool index down so earlier indices stay valid.
+            for index, row in reversed(_plugin_entries(pool)):
+                record = _row_to_record(row)
+                if record.account_id in to_remove:
+                    pool.remove_index(index)
+            remaining = _plugin_entries(pool)
+            if remaining:
+                pool.move_entry(remaining[0][1].id, 0)
 
         after = before - len(to_remove)
         return {
@@ -567,10 +446,11 @@ class AntigravityAccountRegistry:
 
     @property
     def account_count(self) -> int:
-        return len(self._data["accounts"])
+        return len(_plugin_entries(_pool()))
 
 
 # ── Module-level helpers (for callers/tests) ───────────────────
+
 
 def clean_registry(registry=None, registry_path=None, dry_run=False, dedup=False, **kwargs):
     if registry is None:

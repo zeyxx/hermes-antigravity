@@ -47,9 +47,21 @@ if os.environ.get("ANTIGRAVITY_TESTS_USE_REAL_HOME") != "1":
     import shutil
     import tempfile
 
-    _HERMETIC_HOME = tempfile.mkdtemp(prefix="hermes-antigravity-tests-")
-    os.environ["HERMES_HOME"] = _HERMETIC_HOME
     _real_home = Path.home() / ".hermes"
+    _base = Path(tempfile.gettempdir()).resolve()
+    if _base == _real_home.resolve() or _real_home.resolve() in _base.parents:
+        # TMPDIR may point inside ~/.hermes (Hermes scratch); get_default_hermes_root()
+        # folds such paths back to the real root and the core would read the real
+        # auth.json as the global fallback pool.
+        for candidate in (Path("/tmp"), Path.home()):
+            try:
+                if candidate.is_dir() and os.access(candidate, os.W_OK):
+                    _base = candidate
+                    break
+            except OSError:
+                continue
+    _HERMETIC_HOME = tempfile.mkdtemp(prefix="hermes-antigravity-tests-", dir=str(_base))
+    os.environ["HERMES_HOME"] = _HERMETIC_HOME
     if Path(_HERMETIC_HOME).resolve() == _real_home.resolve():
         raise SystemExit(
             "refusing to run the suite against the live Hermes home: the fake "
@@ -170,6 +182,24 @@ def main(argv: list[str] | None = None) -> int:
     passed = 0
     failures: list[tuple[str, str]] = []
 
+    def _reset_plugin_pool() -> None:
+        """Each test starts with an empty Antigravity plugin pool.
+
+        Credentials live in the shared Hermes credential pool (the hermetic
+        HERMES_HOME auth.json), not in per-test files, so tests would
+        otherwise inherit rows from earlier tests.
+        """
+        try:
+            from agent.credential_pool import load_pool
+
+            pool = load_pool("antigravity")
+            # Hermetic auth.json holds only test rows: clear them all, including
+            # env-sourced rows a test added on purpose.
+            while pool.entries():
+                pool.remove_index(len(pool.entries()))
+        except Exception:
+            pass
+
     for module_name in MODULES:
         try:
             module = importlib.import_module(module_name)
@@ -177,6 +207,7 @@ def main(argv: list[str] | None = None) -> int:
             failures.append((module_name, f"IMPORT {type(exc).__name__}: {exc}"))
             continue
         for label, fn in _collect_callables(module_name, module):
+            _reset_plugin_pool()
             try:
                 fn()
                 passed += 1

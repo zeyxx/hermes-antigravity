@@ -1,16 +1,19 @@
-"""Hybrid Authentication & Project Resolution for Google Antigravity in Hermes Agent.
+"""Google Antigravity OAuth provider for Hermes Agent.
 
-Adapted from Rahul Arya's pi-antigravity (https://github.com/Rahularya01/pi-antigravity, MIT License)
-for the Hermes Agent Python runtime.
+Credential storage lives exclusively in Hermes's credential pool
+(``agent.credential_pool``): ``auth_handler`` adds pooled rows through the
+documented provider-owned auth contract and ``refresh_credential`` returns
+rotated tokens for the core to persist. The plugin never reads or writes
+``auth.json``, never keeps its own token file, and never rotates tokens itself.
 
-Multi-account support: credentials are stored in ~/.hermes/antigravity-accounts.json
-with automatic migration from legacy single-account format.
+The OAuth client is the user's own Google Cloud "Desktop app" client supplied
+through ``ANTIGRAVITY_CLIENT_ID`` / ``ANTIGRAVITY_CLIENT_SECRET``. No vendor
+client identifier is embedded or used as a default.
 
 Native Hermes auth integration: the provider profile declares `auth_handler` and
 `refresh_credential`, the public seam for `hermes auth
-add|status|logout|refresh antigravity`. Nothing is written into the core's private
-tables.
-Standalone CLI (`auth.py login|list|switch|remove|status`) is kept as a fallback.
+add|status|logout|refresh antigravity`.
+Standalone CLI (`auth.py login|list|switch|remove|status`) acts on the same pool.
 """
 from __future__ import annotations
 
@@ -217,8 +220,70 @@ def _print_terminal_qr(url: str) -> bool:
 
 REDIRECT_URI = f"http://localhost:{_CALLBACK_PORT}/oauth-callback"
 
-DEFAULT_CLIENT_ID = os.environ.get("ANTIGRAVITY_CLIENT_ID") or "1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com"
-DEFAULT_CLIENT_SECRET = os.environ.get("ANTIGRAVITY_CLIENT_SECRET") or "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"
+CLIENT_ID_ENV = "ANTIGRAVITY_CLIENT_ID"
+CLIENT_SECRET_ENV = "ANTIGRAVITY_CLIENT_SECRET"
+
+
+def _client_config_error(name: str, role: str) -> RuntimeError:
+    return RuntimeError(
+        f"{name} is not set. This plugin no longer ships an OAuth client: "
+        "create your own Google Cloud \"Desktop app\" OAuth client, add "
+        f"{REDIRECT_URI} as a redirect URI, and set {CLIENT_ID_ENV} and "
+        f"{CLIENT_SECRET_ENV} (see README: Bring your own OAuth client). "
+        f"Missing: {role} ({name})."
+    )
+
+
+def _required_secret(name: str, role: str) -> str:
+    """Read one OAuth client value through Hermes's secret scope."""
+    value = ""
+    try:
+        from agent.secret_scope import get_secret_str
+
+        value = get_secret_str(name, "")
+    except Exception:
+        # Outside a Hermes runtime (standalone auth.py / tests) fall back to env.
+        pass
+    value = (value or "").strip()
+    if not value:
+        if name == CLIENT_ID_ENV:
+            value = (os.environ.get("ANTIGRAVITY_CLIENT_ID") or "").strip()
+        elif name == CLIENT_SECRET_ENV:
+            value = (os.environ.get("ANTIGRAVITY_CLIENT_SECRET") or "").strip()
+    if not value:
+        raise _client_config_error(name, role)
+    return value
+
+
+def oauth_client_credentials() -> tuple[str, str]:
+    """Return the user's own Google OAuth client (id, secret) or raise."""
+    return (
+        _required_secret(CLIENT_ID_ENV, "client ID"),
+        _required_secret(CLIENT_SECRET_ENV, "client secret"),
+    )
+
+
+def _exchange_refresh_token(refresh_token: str, client_id: str, client_secret: str) -> dict[str, Any]:
+    """POST one refresh_token grant and return the token endpoint JSON."""
+    payload = urllib.parse.urlencode(
+        {
+            "client_id": client_id,
+            "client_secret": client_secret,
+            "refresh_token": refresh_token,
+            "grant_type": "refresh_token",
+        }
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        TOKEN_URL,
+        data=payload,
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        method="POST",
+    )
+    with DEFAULT_OPENER.open(req, timeout=10.0) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    if not isinstance(data, dict) or not data.get("access_token"):
+        raise RuntimeError("OAuth token endpoint returned no access_token")
+    return data
 
 SCOPES = [
     "https://www.googleapis.com/auth/aicode",
@@ -230,10 +295,10 @@ SCOPES = [
 ]
 
 try:
-    from .accounts import AntigravityAccountRegistry, AccountRecord
+    from .accounts import AntigravityAccountRegistry, AccountRecord, _account_id_from_email
     from .models import DEFAULT_USER_AGENT, DEFAULT_OPENER
 except ImportError:
-    from accounts import AntigravityAccountRegistry, AccountRecord
+    from accounts import AntigravityAccountRegistry, AccountRecord, _account_id_from_email
     from models import DEFAULT_USER_AGENT, DEFAULT_OPENER
 
 
@@ -296,74 +361,59 @@ class _OAuthCallbackHandler(BaseHTTPRequestHandler):
 
 
 class AntigravityAuthManager:
-    """Manages Google Antigravity OAuth tokens with multi-account support.
+    """Google Antigravity OAuth credentials backed by the Hermes credential pool.
 
-    When account_id is specified, credentials are read/written from the registry.
-    When not specified, falls back to the active account in the registry.
+    When ``credentials`` is provided (the pool lease handed to ``create_client``)
+    it is used directly. Otherwise the active plugin-owned pool row is loaded.
+    Mutations go through ``AntigravityAccountRegistry``, a view over the same
+    credential pool; this class never reads or writes credential files.
     """
 
     def __init__(
         self,
         credentials: dict[str, Any] | None = None,
-        client_id: str = DEFAULT_CLIENT_ID,
-        client_secret: str = DEFAULT_CLIENT_SECRET,
+        client_id: str | None = None,
+        client_secret: str | None = None,
         account_id: str | None = None,
         registry: AntigravityAccountRegistry | None = None,
         auto_migrate: bool = True,
     ) -> None:
-        self._default_client_id = client_id
-        self._default_client_secret = client_secret
+        del auto_migrate
+        self._explicit_client_id = client_id
+        self._explicit_client_secret = client_secret
         self._registry = registry or AntigravityAccountRegistry()
         self._account_id = account_id
         self._account_record: AccountRecord | None = None
+        self._resolved_email: str | None = None
 
-        # If explicit credentials provided (legacy/test path), use them directly
+        # If explicit credentials provided (pool lease / test path), use them directly.
         if credentials is not None:
-            self.credentials = credentials
+            self.credentials = dict(credentials)
+            self._resolved_email = credentials.get("email")
         else:
-            # Load from registry
-            self._load_from_registry(auto_migrate=auto_migrate)
+            # Load from the active credential-pool row.
+            self._load_from_registry()
 
     @property
     def client_id(self) -> str:
-        # Resolved at call time through Hermes's secret route (profile-aware),
-        # falling back to the process env for standalone/single-profile runs.
-        try:
-            from agent.secret_scope import get_secret_str
-
-            val = get_secret_str("ANTIGRAVITY_CLIENT_ID", "")
-            if val:
-                return val
-        except Exception:
-            pass
-        env = os.environ.get("ANTIGRAVITY_CLIENT_ID")
-        if env:
-            return env
-        return self._default_client_id
+        if self._explicit_client_id:
+            return self._explicit_client_id
+        return oauth_client_credentials()[0]
 
     @property
     def client_secret(self) -> str:
-        try:
-            from agent.secret_scope import get_secret_str
+        if self._explicit_client_secret:
+            return self._explicit_client_secret
+        return oauth_client_credentials()[1]
 
-            val = get_secret_str("ANTIGRAVITY_CLIENT_SECRET", "")
-            if val:
-                return val
-        except Exception:
-            pass
-        env = os.environ.get("ANTIGRAVITY_CLIENT_SECRET")
-        if env:
-            return env
-        return self._default_client_secret
-
-    def _load_from_registry(self, auto_migrate: bool = True) -> None:
-        """Load credentials from the account registry."""
-        del auto_migrate
+    def _load_from_registry(self) -> None:
+        """Load credentials from the active plugin-owned pool row."""
         account = self._registry.get_account(self._account_id)
         if account:
             self._account_record = account
             self.credentials = account.credentials
             self._account_id = account.account_id
+            self._resolved_email = account.email
         else:
             # Hermes onboarding is the only credential source; never read other tools.
             self.credentials = {}
@@ -373,7 +423,7 @@ class AntigravityAuthManager:
         """Return the email of the current account."""
         if self._account_record:
             return self._account_record.email
-        return None
+        return self._resolved_email
 
     @property
     def account_id(self) -> str | None:
@@ -381,45 +431,33 @@ class AntigravityAuthManager:
         return self._account_id
 
     def _persist_credentials(self) -> None:
-        """Persist current credentials back to the registry."""
+        """Persist refreshed credentials to the matching pool row (public API)."""
         if self._account_id and self._account_record:
             self._registry.update_credentials(self._account_id, self.credentials)
-        if hasattr(self._registry, "sync_hermes_auth"):
-            self._registry.sync_hermes_auth()
+            self._account_record.credentials = dict(self.credentials)
 
     def refresh_access_token(self) -> str:
         """Exchange refresh_token for a new access_token."""
         if not self.credentials or not self.credentials.get("refresh_token"):
             raise ValueError("No refresh_token available for Antigravity provider")
-
-        refresh_token = self.credentials["refresh_token"]
-        payload = urllib.parse.urlencode(
-            {
-                "client_id": self.client_id,
-                "client_secret": self.client_secret,
-                "refresh_token": refresh_token,
-                "grant_type": "refresh_token",
-            }
-        ).encode("utf-8")
-
-        req = urllib.request.Request(
-            TOKEN_URL,
-            data=payload,
-            headers={"Content-Type": "application/x-www-form-urlencoded"},
-            method="POST",
+        data = _exchange_refresh_token(
+            self.credentials["refresh_token"], self.client_id, self.client_secret
         )
-        with DEFAULT_OPENER.open(req, timeout=10.0) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-
         new_access_token = data["access_token"]
         expires_in = data.get("expires_in", 3600)
         self.credentials["access_token"] = new_access_token
-        self.credentials["expires_at"] = time.time() + expires_in - 60
+        self.credentials["expires_at"] = time.time() + float(expires_in) - 60
+        if data.get("refresh_token"):
+            self.credentials["refresh_token"] = data["refresh_token"]
         self._persist_credentials()
         return new_access_token
 
     def login_interactive(
-        self, email_hint: str | None = None, headless: bool | None = None
+        self,
+        email_hint: str | None = None,
+        headless: bool | None = None,
+        *,
+        persist: bool = True,
     ) -> dict[str, Any]:
         """Perform interactive OAuth 2.0 PKCE flow.
 
@@ -446,11 +484,13 @@ class AntigravityAuthManager:
                 "from a terminal to sign in, or set ANTIGRAVITY_HEADLESS=1 for "
                 "the copyable-link + pasted-code flow."
             )
+        client_id = self.client_id
+        client_secret = self.client_secret
         print(_TOS_WARNING)
         verifier, challenge = generate_pkce()
         state = secrets.token_hex(16)
         params = {
-            "client_id": self.client_id,
+            "client_id": client_id,
             "redirect_uri": REDIRECT_URI,
             "response_type": "code",
             "scope": " ".join(SCOPES),
@@ -543,8 +583,8 @@ class AntigravityAuthManager:
         # Exchange code for tokens
         token_payload = urllib.parse.urlencode(
             {
-                "client_id": self.client_id,
-                "client_secret": self.client_secret,
+                "client_id": client_id,
+                "client_secret": client_secret,
                 "code": auth_code,
                 "code_verifier": verifier,
                 "grant_type": "authorization_code",
@@ -582,26 +622,28 @@ class AntigravityAuthManager:
             pass
 
         self.credentials = creds
-
-        # Persist by the Google account that just signed in. The manager may
-        # already have loaded the previous active account; updating that record
-        # keeps the old email and makes a second login look like a no-op.
         email = resolved_email or "unknown@unknown"
-        matched = self._registry.get_account(email) if email != "unknown@unknown" else None
-        if matched:
-            self._registry.update_credentials(matched.account_id, creds)
-            self._registry.set_active(matched.account_id)
-            self._account_record = self._registry.get_account(matched.account_id)
-            self._account_id = matched.account_id
-        else:
-            self._account_record = self._registry.add_account(email=email, credentials=creds)
-            self._account_id = self._account_record.account_id
+        self._resolved_email = email
 
-        print("Antigravity authentication saved successfully!")
-        if self._account_record:
-            print(f"  Account: {self._account_record.email}")
-        print(f"  ID     : {self._account_id}")
-        print(f"  Project: {creds.get('project_id', 'antigravity-default')}\n")
+        if persist:
+            # Persist by the Google account that just signed in. The manager may
+            # already have loaded the previous active account; updating that record
+            # keeps the old email and makes a second login look like a no-op.
+            matched = self._registry.get_account(email) if email != "unknown@unknown" else None
+            if matched:
+                self._registry.update_credentials(matched.account_id, creds)
+                self._registry.set_active(matched.account_id)
+                self._account_record = self._registry.get_account(matched.account_id)
+                self._account_id = matched.account_id
+            else:
+                self._account_record = self._registry.add_account(email=email, credentials=creds)
+                self._account_id = self._account_record.account_id
+
+            print("Antigravity authentication saved successfully!")
+            if self._account_record:
+                print(f"  Account: {self._account_record.email}")
+            print(f"  ID     : {self._account_id}")
+            print(f"  Project: {creds.get('project_id', 'antigravity-default')}\n")
         return creds
 
     def _fetch_user_email(self, access_token: str) -> str | None:
@@ -678,18 +720,16 @@ class AntigravityAuthManager:
 # ── Hermes Auth Native Integration ─────────────────────────────────
 
 def _antigravity_oauth_login(args) -> dict:
-    """Login function for hermes auth add antigravity --type oauth."""
+    """Run the OAuth flow and return credentials without persisting them."""
     email_hint = getattr(args, "label", None)
-    registry = AntigravityAccountRegistry()
-    # Don't auto-migrate legacy tokens — force fresh OAuth
-    mgr = AntigravityAuthManager(registry=registry, auto_migrate=False)
-    creds = mgr.login_interactive(email_hint=email_hint)
+    mgr = AntigravityAuthManager(auto_migrate=False)
+    creds = mgr.login_interactive(email_hint=email_hint, persist=False)
     return {
         "access_token": creds["access_token"],
         "refresh_token": creds.get("refresh_token", ""),
         "expires_at": creds.get("expires_at", time.time() + 3600),
         "project_id": creds.get("project_id", "antigravity-default"),
-        "email": mgr.email or "unknown@unknown",
+        "email": mgr.email or creds.get("email") or "unknown@unknown",
     }
 
 
@@ -717,31 +757,21 @@ def _antigravity_fields_extractor(creds: dict, provider: str) -> dict:
 def antigravity_refresh_credential(entry: Any) -> dict[str, Any] | None:
     """``ProviderProfile.refresh_credential``: rotate one pooled row's token pair.
 
-    Called by ``agent.credential_pool`` on its own schedule; returning rotated
-    fields is what keeps the bearer out of the "still live" bucket. The refresh
-    token itself is re-read from the account registry rather than trusted from
-    the pool row, so a stale pool copy cannot pin a dead pair.
+    Called by ``agent.credential_pool`` under the auth lock; returning rotated
+    fields lets the core persist them. This hook performs only the token
+    exchange: it does not read or write any credential store.
     """
-    access = (getattr(entry, "access_token", "") or "").strip()
     refresh = (getattr(entry, "refresh_token", "") or "").strip()
     if not refresh:
         return None
 
-    creds = {
-        "access_token": access,
-        "refresh_token": refresh,
-        "expires_at": getattr(entry, "expires_at", None),
-        "project_id": (getattr(entry, "extra", {}) or {}).get("project_id")
-        or "antigravity-default",
-    }
-    manager = AntigravityAuthManager(credentials=creds, auto_migrate=False)
-    rotated = manager.refresh_access_token()
-    refreshed_credentials = manager.credentials or {}
-    expires_at = refreshed_credentials.get("expires_at")
+    client_id, client_secret = oauth_client_credentials()
+    data = _exchange_refresh_token(refresh, client_id, client_secret)
+    expires_in = float(data.get("expires_in", 3600))
     return {
-        "access_token": rotated,
-        "refresh_token": refreshed_credentials.get("refresh_token", refresh),
-        "expires_at_ms": int(float(expires_at) * 1000) if expires_at else None,
+        "access_token": data["access_token"],
+        "refresh_token": data.get("refresh_token") or refresh,
+        "expires_at_ms": int((time.time() + expires_in - 60) * 1000),
     }
 
 
@@ -772,13 +802,11 @@ def resolve_pool_credential(
 ) -> dict[str, Any] | None:
     """Lease (access_token, project_id, label) from the core credential pool.
 
-    Pool-first per catalog review: inference and discovery must use the row
-    ``auth_handler`` wrote, not the plugin's own account registry file.
+    Inference and discovery must use the row ``auth_handler`` wrote.
     ``pool.select()`` is rotation/cooldown aware (it refreshes pending rows
     itself); ``prefer_token`` matches the bearer the core already leased into
     ``create_client(api_key=...)`` so both sides serve the same row. Returns
-    None when the pool is unreachable or holds no usable row — callers fall
-    back to the registry (standalone use outside Hermes).
+    None when the pool is unreachable or holds no usable row.
     """
     try:
         from agent.credential_pool import load_pool
@@ -831,12 +859,14 @@ def _pool_row_credential(row: Any) -> dict[str, Any] | None:
         expires_at = float(expires_ms) / 1000.0 if expires_ms else time.time() + 3600
     except (TypeError, ValueError):
         expires_at = time.time() + 3600
+    email = extra.get("email")
     return {
         "access_token": token,
         "refresh_token": (getattr(row, "refresh_token", "") or "") or None,
         "project_id": project,
         "expires_at": expires_at,
-        "email": extra.get("email"),
+        "email": email,
+        "account_id": _account_id_from_email(str(email)) if email else getattr(row, "id", None),
         "pool_label": getattr(row, "label", None),
     }
 
@@ -857,7 +887,7 @@ def antigravity_auth_handler(action: str, args: Any) -> bool:
       more, so the pool facts must be restated here — losing them would make
       the command quieter, not richer.
     - ``logout`` stays core-owned: it removes from the same pool this handler
-      fills, and our ``remove`` step already cleans the account registry.
+      fills.
     - ``refresh`` is owned by the core: declaring ``refresh_credential`` makes
       the pool rotate the token itself, so handling it here would double-refresh.
     """
@@ -869,35 +899,15 @@ def antigravity_auth_handler(action: str, args: Any) -> bool:
 
 
 def _antigravity_auth_add(args: Any) -> bool:
-    from agent.credential_pool import load_pool
-
-    from uuid import uuid4
-
-    from agent.credential_pool import PooledCredential
-
-    pool = load_pool("antigravity")
     creds = _antigravity_oauth_login(args)
-    token = _antigravity_token_extractor(creds)
-    fields = _antigravity_fields_extractor(creds, "antigravity")
-    label = (getattr(args, "label", None) or "").strip() or (
-        f"{creds.get('email') or 'antigravity'}-oauth-{len(pool.entries()) + 1}"
-    )
-    entry = PooledCredential(
-        provider="antigravity",
-        id=uuid4().hex[:6],
+    label = (getattr(args, "label", None) or "").strip() or None
+    registry = AntigravityAccountRegistry()
+    record = registry.add_account(
+        creds.get("email") or "unknown@unknown",
+        creds,
         label=label,
-        auth_type="oauth",
-        priority=0,
-        source="manual:antigravity_pkce",
-        access_token=token,
-        refresh_token=fields.get("refresh_token"),
-        base_url=fields.get("base_url"),
-        expires_at_ms=int(float(creds.get("expires_at", time.time() + 3600)) * 1000),
-        extra=fields.get("extra") or {},
     )
-    pool.add_entry(entry)
-    who = creds.get("email") or "unknown"
-    print(f"Signed in to Google Antigravity as {who} ({label}).")
+    print(f"Signed in to Google Antigravity as {record.email}.")
     return True
 
 
@@ -912,9 +922,8 @@ def _antigravity_auth_status(args: Any) -> bool:
     """
     from agent.credential_pool import load_pool
 
-    # Loading the registry mirrors the active account into the standard
-    # Hermes credentials (auth.json) as a side effect; do it before reading
-    # the pool so a registry-only account still appears in this status.
+    # Reading the pool is the only state load: no credential file is mirrored.
+    # The registry view exposes plugin-owned rows for display only.
     registry = AntigravityAccountRegistry()
 
     provider = getattr(args, "provider", "antigravity") or "antigravity"
@@ -963,15 +972,10 @@ def _antigravity_auth_status(args: Any) -> bool:
             else None,
             "project_id": project_id,
         }
-        mgr = AntigravityAuthManager(credentials=creds, auto_migrate=False)
-        try:
-            token, project_id = mgr.get_credentials()
-        except Exception as exc:
-            # get_credentials may have refreshed; if still no token, try entry token
-            token = creds["access_token"]
-            if not token:
-                print(f"  {email}: credentials unavailable ({exc})")
-                continue
+        token = creds["access_token"]
+        if not token:
+            print(f"  {email}: credentials unavailable (no access token in pool row)")
+            continue
         try:
             from .models import fetch_account_quota
             from . import quota as _quota_mod
@@ -1257,13 +1261,13 @@ def cli_main() -> None:
 
         mgr = AntigravityAuthManager(account_id=account.account_id, registry=registry)
         try:
-            t, p = mgr.get_credentials()
+            _, p = mgr.get_credentials()
             rem = int(mgr.credentials.get("expires_at", 0) - time.time())
             print("Status  : Connected")
             print(f"Account : {account.email}")
             print(f"ID      : {account.account_id}")
             print(f"Project : {p}")
-            print(f"Token   : {t[:15]}... (expires in {rem}s)")
+            print(f"Token   : valid (expires in {rem}s)")
         except Exception as e:
             print(f"Status  : Not connected ({e})")
             print(f"Account : {account.email}")
@@ -1325,15 +1329,6 @@ def cli_main() -> None:
             print("  (no changes written)")
         return
 
-    elif args[0] == "export":
-        account = registry.get_account()
-        if not account:
-            print("No active account.")
-            return
-        print(f"export ANTIGRAVITY_ACCESS_TOKEN={account.credentials.get('access_token', '')}")
-        print(f"export ANTIGRAVITY_REFRESH_TOKEN={account.credentials.get('refresh_token', '')}")
-        print(f"export ANTIGRAVITY_PROJECT_ID={account.credentials.get('project_id', '')}")
-
     elif args[0] == "help":
         print("Google Antigravity multi-account manager for Hermes Agent")
         print()
@@ -1345,7 +1340,6 @@ def cli_main() -> None:
         print("  switch <email>    Switch the active account")
         print("  remove <email>    Remove an account")
         print("  clean [--dry-run] [--dedup]  Clean stale/duplicate accounts")
-        print("  export            Export the active account tokens (env format)")
         print("  help              Show this help")
 
     else:

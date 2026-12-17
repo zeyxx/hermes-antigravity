@@ -1,30 +1,22 @@
-"""Registry -> Hermes standard credentials sync (antigravity-accounts.json -> auth.json).
+"""Credential-pool persistence invariants for the Antigravity plugin.
 
-The plugin stores OAuth material in its multi-account registry
-(``~/.hermes/antigravity-accounts.json``), while Hermes' own auth surface
-reads ``~/.hermes/auth.json`` (``providers.<id>`` + ``credential_pool``).
-Before this fix `hermes auth status antigravity` reported "logged out"
-even with a live registry account, because nothing ever wrote auth.json.
+Hermes's credential pool is the single store for OAuth tokens. These tests read
+the real hermetic ``$HERMES_HOME/auth.json`` the core writes and assert the
+plugin never maintains a side file, never writes ``providers.antigravity``,
+and never drops unrelated rows.
 """
 import json
 import os
-from datetime import datetime
 from pathlib import Path
 
 
-def _sandbox_registry():
-    """Registry on a temp path; auth.json must land next to it (sandbox)."""
-    import tempfile
-    from accounts import AntigravityAccountRegistry
-
-    root = Path(tempfile.mkdtemp(prefix="hermes-auth-sync-"))
-    reg = AntigravityAccountRegistry(registry_path=root / "antigravity-accounts.json")
-    return reg, root
+def _home() -> Path:
+    return Path(os.environ["HERMES_HOME"])
 
 
-def _read(store_root):
-    path = Path(store_root) / "auth.json"
-    assert path.is_file(), f"auth.json was not written in {store_root}"
+def _read() -> dict:
+    path = _home() / "auth.json"
+    assert path.is_file(), f"auth.json was not written in {_home()}"
     return json.loads(path.read_text(encoding="utf-8"))
 
 
@@ -37,114 +29,161 @@ def _seed_two(reg):
         "expires_at": 9_000_000_000.0, "project_id": "proj-bob"})
 
 
-def test_add_account_syncs_active_account_to_hermes_auth_json():
-    reg, root = _sandbox_registry()
-    _seed_two(reg)
-
-    store = _read(root)
-    state = (store.get("providers") or {}).get("antigravity")
-    assert state is not None, "providers.antigravity missing in auth.json"
-    assert state["access_token"] == "ya29.bob", "the active (last added) account must be synced"
-    assert state["refresh_token"] == "rt-bob"
-    # Hermes native expiry is an ISO-8601 string, not the registry epoch float.
-    expires_at = state["expires_at"]
-    assert isinstance(expires_at, str), f"expires_at must be an ISO string, got {type(expires_at)}"
-    parsed = datetime.fromisoformat(expires_at.replace("Z", "+00:00"))
-    assert parsed.tzinfo is not None
-
-    # The pool row is what the status path leases (load_pool), so it must exist too.
-    pool_rows = (store.get("credential_pool") or {}).get("antigravity") or []
-    assert any(
-        r.get("access_token") == "ya29.bob" and r.get("refresh_token") == "rt-bob"
-        for r in pool_rows
-    ), f"no pool row for the active account: {pool_rows}"
+def _rows(store: dict) -> list[dict]:
+    return (store.get("credential_pool") or {}).get("antigravity") or []
 
 
-def test_loading_existing_registry_resyncs_without_a_save():
-    reg, root = _sandbox_registry()
-    _seed_two(reg)
-    os.remove(Path(root) / "auth.json")  # simulate a pre-existing registry, no auth.json yet
-
+def test_add_account_writes_pool_rows_and_no_side_file():
     from accounts import AntigravityAccountRegistry
-    reloaded = AntigravityAccountRegistry(registry_path=root / "antigravity-accounts.json")
-    assert reloaded.get_account().email == "bob@example.com"
 
-    store = _read(root)
-    assert store["providers"]["antigravity"]["access_token"] == "ya29.bob"
+    reg = AntigravityAccountRegistry()
+    _seed_two(reg)
+
+    store = _read()
+    rows = _rows(store)
+    assert len(rows) == 2, rows
+    assert {r["email"] for r in rows} == {
+        "alice@example.com", "bob@example.com"}
+    assert all(r["source"] == "manual:antigravity_pkce" for r in rows)
+    assert rows[0]["access_token"] == "ya29.bob", "last added account is active/first"
+    assert "antigravity" not in (store.get("providers") or {}), (
+        "the plugin must not write a providers.antigravity singleton")
+    assert not (_home() / "antigravity-accounts.json").exists()
+    assert not (_home() / "antigravity-accounts.json").exists()
 
 
-def test_set_active_resyncs_hermes_auth_json():
-    reg, root = _sandbox_registry()
+def test_set_active_reorders_pool_rows_only():
+    from accounts import AntigravityAccountRegistry
+
+    reg = AntigravityAccountRegistry()
+    _seed_two(reg)
+    assert reg.set_active("alice@example.com") is not None
+
+    rows = _rows(_read())
+    assert [r["email"] for r in rows] == [
+        "alice@example.com", "bob@example.com"]
+    assert {a.email for a in reg.list_accounts()} == {
+        "alice@example.com", "bob@example.com"}
+
+
+def test_update_credentials_replaces_pool_row_in_place():
+    from accounts import AntigravityAccountRegistry
+
+    reg = AntigravityAccountRegistry()
     _seed_two(reg)
     reg.set_active("alice@example.com")
-
-    store = _read(root)
-    assert store["providers"]["antigravity"]["access_token"] == "ya29.alice"
-    # Multi-account registry is untouched.
-    assert reg.account_count == 2
-    assert {a.email for a in reg.list_accounts()} == {"alice@example.com", "bob@example.com"}
-
-
-def test_update_credentials_resyncs_hermes_auth_json():
-    reg, root = _sandbox_registry()
-    _seed_two(reg)
     reg.update_credentials("bob@example.com", {
         "access_token": "ya29.bob-fresh", "refresh_token": "rt-bob-fresh",
         "expires_at": 9_500_000_000.0, "project_id": "proj-bob"})
 
-    store = _read(root)
-    assert store["providers"]["antigravity"]["access_token"] == "ya29.bob-fresh"
+    rows = _rows(_read())
+    emails = [r["email"] for r in rows]
+    assert emails == ["alice@example.com", "bob@example.com"], (
+        "updating a non-active account must not change active priority")
+    bob = next(r for r in rows if r["email"] == "bob@example.com")
+    assert bob["access_token"] == "ya29.bob-fresh"
+    assert bob["refresh_token"] == "rt-bob-fresh"
+    assert reg.account_count == 2
 
 
-def test_existing_auth_json_content_is_preserved():
-    reg, root = _sandbox_registry()
-    (Path(root) / "auth.json").write_text(json.dumps({
+def test_normal_hermes_auth_json_content_is_preserved():
+    from accounts import AntigravityAccountRegistry
+
+    # Give the pool an unrelated set first; the store exists before the plugin runs.
+    path = _home() / "auth.json"
+    path.write_text(json.dumps({
         "version": 1,
         "providers": {"nous": {"access_token": "nous-tok"}},
         "credential_pool": {"nous": [{"id": "x", "access_token": "nous-tok"}]},
         "active_provider": "nous",
     }), encoding="utf-8")
+    reg = AntigravityAccountRegistry()
     _seed_two(reg)
 
-    store = _read(root)
+    store = _read()
     assert store["providers"]["nous"]["access_token"] == "nous-tok"
     assert store["active_provider"] == "nous"
-    assert store["providers"]["antigravity"]["access_token"] == "ya29.bob"
+    assert "antigravity" not in store["providers"]
+    assert len(_rows(store)) == 2
 
 
-def test_empty_registry_writes_no_antigravity_provider():
-    reg, root = _sandbox_registry()
-    # Touching an empty registry must not invent credentials.
-    assert (root / "auth.json").exists() is False or \
-        "antigravity" not in (_read(root).get("providers") or {})
+def test_plugin_ignores_legacy_registry_file():
+    """A pre-existing antigravity-accounts.json is neither read nor modified."""
+    from accounts import AntigravityAccountRegistry
+
+    legacy = _home() / "antigravity-accounts.json"
+    payload = {"version": 2, "active_account": "old@example.com", "accounts": {
+        "old": {"email": "old@example.com", "credentials": {
+            "access_token": "old-tok", "refresh_token": "old-ref"}}}}
+    legacy.write_text(json.dumps(payload), encoding="utf-8")
+    before = legacy.read_text(encoding="utf-8")
+
+    reg = AntigravityAccountRegistry()
+    assert reg.account_count == 0
+    assert reg.get_account() is None
+    reg.add_account(email="new@example.com", credentials={
+        "access_token": "new-tok", "refresh_token": "new-ref",
+        "expires_at": 9e9})
+    # Only the explicitly-named account landed in the pool; the legacy file is untouched.
+    assert [a.email for a in reg.list_accounts()] == ["new@example.com"]
+    assert legacy.read_text(encoding="utf-8") == before
 
 
-def test_remove_account_prunes_its_pool_row_and_resyncs_the_active_one():
-    reg, root = _sandbox_registry()
+def test_remove_account_prunes_only_plugin_rows():
+    from accounts import AntigravityAccountRegistry
+
+    reg = AntigravityAccountRegistry()
     _seed_two(reg)
     assert reg.remove_account("bob@example.com")
 
-    store = _read(root)
-    assert store["providers"]["antigravity"]["email"] == "alice@example.com"
-    rows = store["credential_pool"]["antigravity"]
-    assert all(r.get("extra", {}).get("email") != "bob@example.com" for r in rows), rows
-    assert any(r.get("access_token") == "ya29.alice" for r in rows), rows
+    rows = _rows(_read())
+    assert len(rows) == 1
+    assert rows[0]["email"] == "alice@example.com"
+    assert rows[0]["access_token"] == "ya29.alice"
 
 
-def test_remove_last_account_drops_singleton_and_plugin_rows_but_keeps_env_rows():
-    reg, root = _sandbox_registry()
+def test_remove_last_account_drops_plugin_rows_but_keeps_env_rows():
+    from accounts import AntigravityAccountRegistry
+    from agent.credential_pool import PooledCredential, load_pool
+
+    reg = AntigravityAccountRegistry()
     reg.add_account(email="solo@example.com", credentials={
         "access_token": "ya29.solo", "refresh_token": "rt-solo",
         "expires_at": 9_000_000_000.0, "project_id": "proj-solo"})
-    store = _read(root)
-    store["credential_pool"]["antigravity"].append({
-        "id": "env1", "label": "ANTIGRAVITY_ACCESS_TOKEN", "auth_type": "api_key",
-        "source": "env:ANTIGRAVITY_ACCESS_TOKEN", "access_token": "env-tok",
-    })
-    (Path(root) / "auth.json").write_text(json.dumps(store), encoding="utf-8")
+
+    pool = load_pool("antigravity")
+    pool.add_entry(PooledCredential(
+        provider="antigravity",
+        id="env1",
+        label="ANTIGRAVITY_ACCESS_TOKEN",
+        auth_type="api_key",
+        priority=0,
+        source="env:ANTIGRAVITY_ACCESS_TOKEN",
+        access_token="env-tok",
+        base_url=None,
+    ))
 
     assert reg.remove_account("solo@example.com")
-    store = _read(root)
-    assert "antigravity" not in (store.get("providers") or {})
-    rows = store["credential_pool"]["antigravity"]
-    assert len(rows) == 1 and rows[0]["source"] == "env:ANTIGRAVITY_ACCESS_TOKEN", rows
+    rows = _rows(_read())
+    assert len(rows) == 1, rows
+    assert rows[0]["source"] == "env:ANTIGRAVITY_ACCESS_TOKEN"
+
+
+def test_new_registry_instance_reads_the_same_pool():
+    from accounts import AntigravityAccountRegistry
+
+    reg = AntigravityAccountRegistry()
+    _seed_two(reg)
+    reloaded = AntigravityAccountRegistry()
+    assert reloaded.get_account().email == "bob@example.com"
+    assert reloaded.account_count == 2
+
+
+def test_empty_registry_writes_no_antigravity_provider():
+    from accounts import AntigravityAccountRegistry
+
+    reg = AntigravityAccountRegistry()
+    assert reg.account_count == 0
+    path = _home() / "auth.json"
+    assert not path.exists() or "antigravity" not in (
+        json.loads(path.read_text(encoding="utf-8")).get("providers") or {})

@@ -31,9 +31,11 @@ Enterprise](https://antigravity.google/docs/faq#why-cant-i-use-third-party-softw
 These are separate services and may have their own pricing and terms. Read the
 [Antigravity terms, section 6](https://antigravity.google/terms), before proceeding.
 
-**This plugin is NOT in the official Hermes Agent provider catalog** (refused
-2026-10-24 because it ships the official Antigravity client fingerprint, which
-the catalog does not accept). It is distributed from this repository only.
+**This plugin is NOT in the official Hermes Agent provider catalog** (declined
+2026-10-24 when it shipped Google's official Antigravity client fingerprint).
+v2.0.0 removes the embedded client and moves token storage to Hermes's credential
+pool; catalog admission still requires the upstream review. It is distributed from
+this repository only.
 
 A native inference provider plugin integrating **Google Antigravity / Cloud Code Assist** into **Hermes Agent** (`nousresearch/hermes-agent`). It enables running state-of-the-art Gemini and Claude models with full streaming support, native tool calling (function calling), and reasoning/thinking tokens.
 
@@ -131,22 +133,31 @@ allow-class option instead of the default `cancelled` (Hermes core's behaviour t
 - **Strict Schema Sanitization**: tool schemas are stripped of keywords Claude rejects (`anyOf`, `oneOf`, `allOf`, …) before declaration.
 - **Native SSE Streaming & Thinking**: Server-Sent Events (SSE) streaming with live reasoning display (`delta.reasoning_content`) in the Hermes TUI and Gateway.
 - **Bidirectional Tool Calling**: Transparent mapping of OpenAI JSON schemas to Google Cloud Code Assist function declarations and function responses.
+> **v2.0.0 credential model (breaking):** the plugin no longer ships or defaults to
+> Google's Antigravity desktop OAuth client and no longer keeps its own account file.
+> Create your own Google Cloud **Desktop app** OAuth client, add
+> `http://localhost:51121/oauth-callback` as a redirect URI, and export
+> `ANTIGRAVITY_CLIENT_ID` / `ANTIGRAVITY_CLIENT_SECRET` before signing in. OAuth
+> tokens live only in Hermes's credential pool (`$HERMES_HOME/auth.json`, managed by
+> the core); the plugin reads and writes them exclusively through the documented
+> credential-pool and provider auth hooks.
+
 - **Hybrid Authentication**:
   - Account onboarding through the Hermes auth surface (`hermes auth add antigravity` and `hermes auth remove antigravity`).
-  - Interactive Google OAuth 2.0 PKCE flow with local callback listener (`http://localhost:51121/oauth-callback`) and headless fallback.
-  - Transparent access token auto-refresh before expiration.
+  - Interactive Google OAuth 2.0 PKCE flow with local callback listener (`http://localhost:51121/oauth-callback`) and headless fallback; requires the user's own OAuth client.
+  - Token persistence and rotation through Hermes's credential pool (`load_pool`/`PooledCredential`) and `ProviderProfile.refresh_credential`; the plugin keeps no side token file and never reads or writes `auth.json` directly.
 - **Native Hermes Integration (`hermes model` & `/model`)**:
   - Interactive provider and model selection with persistent configuration in `~/.hermes/config.yaml`.
   - Native auth commands: `hermes auth add antigravity`, `hermes auth list`, `hermes auth status antigravity`, `hermes auth remove antigravity`.
   - **Live quota in status**: `hermes auth status antigravity` appends the account's remaining quota (plan, aggregate groups on paid tiers, per-model summary on free tier) read directly from Antigravity.
-  - Multi-account registry with legacy migration.
+  - Multi-account rotation over the Hermes credential pool.
 - **Network Resilience**: Automatic failover across candidate endpoints (`daily-cloudcode-pa.googleapis.com`, `daily-cloudcode-pa.sandbox.googleapis.com`, `cloudcode-pa.googleapis.com`) plus retry with backoff on transient HTTP 429.
 
 ---
 
 ## 📦 Installation & Discovery
 
-> **Catalog status:** this plugin is **not** listed in the upstream Nous Research Hermes Agent provider catalog (declined 2026-10-24: it presents Google's official Antigravity client fingerprint, which the catalog does not accept). It is distributed from this repository only. Install instructions below.
+> **Catalog status:** this plugin is **not** listed in the upstream Nous Research Hermes Agent provider catalog (declined 2026-10-24 when it shipped Google's official Antigravity client fingerprint). v2.0.0 removes that client and uses only the Hermes credential pool; an updated catalog submission still requires upstream review. Install instructions below.
 
 ### Requirements
 
@@ -202,6 +213,24 @@ python3 -c "from providers import get_provider_profile; print(get_provider_profi
 
 ## 🔑 Authentication
 
+### 0. Bring your own Google OAuth client (required)
+
+The plugin ships no OAuth client identifier or secret. In Google Cloud Console:
+
+1. Create (or reuse) a project and enable the required APIs.
+2. Create an OAuth client of type **Desktop app**.
+3. Add `http://localhost:51121/oauth-callback` as an authorized redirect URI.
+4. Export the client ID/secret in the environment where Hermes runs:
+
+```bash
+export ANTIGRAVITY_CLIENT_ID="your-client-id.apps.googleusercontent.com"
+export ANTIGRAVITY_CLIENT_SECRET="<your-client-secret>"
+```
+
+Secrets are read through Hermes's secret scope (`agent.secret_scope`); the values are
+never stored in this repository or in a plugin file. Without both variables, `hermes
+auth add antigravity` stops with an explicit error naming the missing variable.
+
 ### 1. Interactive via `hermes model` (Recommended)
 Run:
 ```bash
@@ -252,29 +281,25 @@ Non-interactive runs stay refused unless you ask for headless mode: `cron`,
 gateway and piped runs fail immediately instead of waiting on input nobody
 can provide.
 
-### 3. Optional Environment Variables
-- `ANTIGRAVITY_ACCESS_TOKEN`: Google Bearer access token.
-- `ANTIGRAVITY_REFRESH_TOKEN`: Google OAuth refresh token.
-- `ANTIGRAVITY_PROJECT_ID`: Google Cloud Code Assist project ID.
-- `ANTIGRAVITY_CLIENT_ID` / `ANTIGRAVITY_CLIENT_SECRET`: use your own Google OAuth client instead of the bundled default.
+### 3. Environment Variables
+- `ANTIGRAVITY_CLIENT_ID` / `ANTIGRAVITY_CLIENT_SECRET`: **required** user-owned Google Cloud Desktop OAuth client; read through Hermes's secret scope.
 - `ANTIGRAVITY_HEADLESS` / `ANTIGRAVITY_MANUAL`: `1` uses the manual login flow (no loopback listener).
 - `ANTIGRAVITY_AUTH_CODE`: pre-fill the authorization code for a non-interactive headless login.
 - `ANTIGRAVITY_QR_OUT`: path for the QR PNG written during login.
+- `ANTIGRAVITY_QUOTA_WARN_AT`: quota warning threshold.
 
 ### 4. Credential safety
 
-**The default OAuth client is Google's *public* Antigravity desktop client, not a private app secret.**
+**No OAuth client is embedded.** You create your own Google Cloud Desktop OAuth
+client and supply `ANTIGRAVITY_CLIENT_ID` / `ANTIGRAVITY_CLIENT_SECRET`; the plugin
+does not present itself as Google's or another vendor's client.
 
-A desktop "installed app" OAuth client cannot keep a secret: the binary ships with it, so the value is inherently public and its only protection is that Google treats it as non-confidential. This plugin embeds the same public client identifier used by the official Antigravity Desktop app, verified independently against the official CLI (the value was also historically documented by [`pi-antigravity`](https://github.com/Rahularya01/pi-antigravity) (MIT)).
-
-That is different from an API secret, and it is why secret scanners may flag it:
-
-- **The embedded value is public by design.** It grants no access on its own — a token exchange still requires an interactive Google sign-in by the account owner.
 - **The credentials that *are* sensitive are the tokens, and they are never in this repository.** `ANTIGRAVITY_REFRESH_TOKEN` is a live account credential: keep it out of source control, issues and chat logs.
-- **Do not commit real tokens.** Stored accounts live in `~/.hermes/antigravity-accounts.json`, which must stay owner-only (`chmod 600`).
-- **Prefer your own client for anything sensitive.** Set `ANTIGRAVITY_CLIENT_ID` / `ANTIGRAVITY_CLIENT_SECRET` if you want your own quota, audit trail and revocation surface.
+- **Tokens are stored by Hermes, not by the plugin.** OAuth rows live in the Hermes credential pool (`$HERMES_HOME/auth.json`), written and rotated through the core's `agent.credential_pool` public API and `ProviderProfile.refresh_credential`. The plugin keeps no `antigravity-accounts.json` and never reads or writes `auth.json` directly.
+- **No token export command.**
 
-If a scanner blocks a push here, read this section before dismissing it: confirm the flagged value is the embedded *public desktop client*, not a user token. A blocked push is worth understanding rather than force-pushing past.
+If a scanner flags a token in a log, treat it as live and rotate it; there is no
+embedded client value in this repository to whitelist.
 
 Signing in requests these Google OAuth scopes:
 
@@ -301,26 +326,17 @@ for profile in work personal; do
 done
 ```
 
-**Each profile keeps its own accounts.** The account registry resolves through the
-profile's own `HERMES_HOME`, so credentials never leak between profiles. Sign in once per
-profile:
+**Each profile keeps its own accounts.** The credential pool resolves through the
+profile's own `HERMES_HOME`, so credentials never leak between profiles. Sign in once
+per profile:
 
 ```bash
 hermes -p work model     # then select Google Antigravity
 hermes -p personal model # then select Google Antigravity
 ```
 
-If you *want* one set of Google accounts across profiles, symlink the registry instead of
-logging in twice — it is a single JSON file, `chmod 600`:
-
-```bash
-ln -s ~/.hermes/antigravity-accounts.json ~/.hermes/profiles/work/antigravity-accounts.json
-```
-
-> Before v1.1.2 every profile shared `~/.hermes/antigravity-accounts.json` because the
-> path was hardcoded rather than resolved through `HERMES_HOME`. That looked like working
-> sharing and would have broken the other way the moment the core honoured the variable.
-> Profiles are now isolated by default.
+There is no plugin-side account file to symlink: sharing accounts across profiles is
+done by the core's credential-pool/profile tooling, not by copying a token file.
 
 ---
 

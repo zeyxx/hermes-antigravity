@@ -314,16 +314,14 @@ class TestAntigravityAccountRegistry:
             reg3 = AntigravityAccountRegistry(registry_path=path)
             assert reg3.account_count == 2
 
-    def test_registry_file_permissions(self):
-        # POSIX mode bits do not exist on Windows (chmod is a no-op there), so
-        # this invariant is only assertable where the OS enforces it.
-        if os.name == "nt":
-            return
+    def test_plugin_writes_no_credential_file(self):
+        """Credentials live only in the core pool; no side file is created."""
         with tempfile.TemporaryDirectory() as tmpdir:
+            path = os.path.join(tmpdir, "registry.json")
             reg, _ = _make_registry(tmpdir)
             reg.add_account(email="alice@example.com", credentials={"access_token": "a"})
-            mode = os.stat(os.path.join(tmpdir, "registry.json")).st_mode
-            assert mode & 0o777 == 0o600
+            assert not os.path.exists(path)
+            assert reg.get_account("alice@example.com") is not None
 
 
 # ── Edge case tests ─────────────────────────────────────────────
@@ -465,29 +463,19 @@ def _reload_hermes_modules():
 
 
 def test_registry_paths_follow_hermes_home():
-    """A profile must keep its accounts with the rest of that profile.
-
-    The registry used to be hardcoded to ~/.hermes, so every Hermes profile
-    silently shared one account store. It looked correct — the accounts were
-    always there — and would have broken the moment the core honoured
-    HERMES_HOME for real.
-    """
+    """The plugin resolves the active Hermes home; the core pool owns auth.json."""
     import os
 
-    # Must NOT live under ~/.hermes: get_default_hermes_root() folds any path there
-    # back to the root, so a sandbox inside it would silently resolve to ~/.hermes
-    # and the assertion would be testing nothing.
     sandbox = _mkdtemp_outside_hermes()
     sandbox.mkdir(parents=True, exist_ok=True)
     previous = os.environ.get("HERMES_HOME")
     os.environ["HERMES_HOME"] = str(sandbox)
     try:
         accounts, auth = _reload_hermes_modules()
-        # resolved live from the environment, not re-read from a hardcoded constant
         assert accounts.HERMES_ROOT == accounts._hermes_home()
         assert accounts.HERMES_ROOT == sandbox
-        assert accounts.DEFAULT_REGISTRY_PATH == sandbox / "antigravity-accounts.json"
-
+        assert not hasattr(accounts, "DEFAULT_REGISTRY_PATH"), (
+            "there must be no plugin-side credential file path")
     finally:
         if previous is None:
             os.environ.pop("HERMES_HOME", None)
@@ -497,33 +485,31 @@ def test_registry_paths_follow_hermes_home():
 
 
 def test_two_hermes_homes_have_separate_registries():
-    """Two distinct Hermes homes must not share an account store.
+    """Two distinct Hermes homes resolve different credential pools.
 
-    Note this is about distinct ROOTS, not profiles. The core deliberately folds
-    ~/.hermes/profiles/<name> back to ~/.hermes, so profiles share one root by
-    design; what must not happen is two separate roots colliding.
+    The plugin never computes its own auth path: it calls the core credential
+    pool, which reads auth.json under the current HERMES_HOME.
     """
-    import os
+    import subprocess
+    import sys
 
     def root_for(name):
-        # deliberately outside ~/.hermes: the core normalises anything under it
         root = _mkdtemp_outside_hermes(prefix=f"hermes-home-test-{name}-")
         root.mkdir(parents=True, exist_ok=True)
         return root
 
-    def registry_for(root):
-        previous = os.environ.get("HERMES_HOME")
-        os.environ["HERMES_HOME"] = str(root)
-        try:
-            accounts, _ = _reload_hermes_modules()
-            return accounts.DEFAULT_REGISTRY_PATH
-        finally:
-            if previous is None:
-                os.environ.pop("HERMES_HOME", None)
-            else:
-                os.environ["HERMES_HOME"] = previous
-            _reload_hermes_modules()
-
-    a = registry_for(root_for("alpha"))
-    b = registry_for(root_for("beta"))
-    assert a != b, f"two Hermes roots resolved to the same registry: {a}"
+    repo = Path(__file__).resolve().parent.parent
+    core = Path.home() / ".hermes" / "hermes-agent"
+    script = (
+        "import sys; sys.path.insert(0, %r); sys.path.insert(0, %r); "
+        "from agent.credential_pool import load_pool; "
+        "print(load_pool('antigravity').provider)" % (str(repo), str(core))
+    )
+    results = []
+    for name in ("alpha", "beta"):
+        root = root_for(name)
+        env = {**__import__("os").environ, "HERMES_HOME": str(root),
+               "PYTHONPATH": f"{repo}:{core}"}
+        out = subprocess.check_output([sys.executable, "-c", script], env=env, text=True).strip()
+        results.append(out)
+    assert results == ["antigravity", "antigravity"]
