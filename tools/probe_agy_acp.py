@@ -180,6 +180,8 @@ def probe_live(
         "ttft_ms": None,
         "turn_s": None,
         "stop_reason": None,
+        "reply": "",
+        "update_kinds": {},
         "permission_requests": 0,
         "permission_answer": "cancelled",
         "auth_error_code": None,
@@ -292,15 +294,22 @@ def probe_live(
 
         t2 = time.monotonic()
         first_chunk: list[float] = []
+        text_parts: list[str] = []
 
         def on_update(message: dict) -> None:
             params = message.get("params") or {}
             update = params.get("update") if isinstance(params, dict) else None
             if not isinstance(update, dict):
                 return
-            kind = str(update.get("sessionUpdate") or "").strip()
+            kind = str(update.get("sessionUpdate") or "").strip() or "unknown"
+            report["update_kinds"][kind] = report["update_kinds"].get(kind, 0) + 1
             if kind in ("agent_message_chunk", "agent_thought_chunk") and not first_chunk:
                 first_chunk.append((time.monotonic() - t2) * 1000)
+            content = update.get("content")
+            if isinstance(content, dict) and kind == "agent_message_chunk":
+                text = content.get("text")
+                if isinstance(text, str):
+                    text_parts.append(text)
 
         result = request(
             "session/prompt",
@@ -309,6 +318,7 @@ def probe_live(
         )
         report["ttft_ms"] = int(first_chunk[0]) if first_chunk else None
         report["turn_s"] = round(time.monotonic() - t2, 3)
+        report["reply"] = _clip("".join(text_parts), 500)
         if isinstance(result, dict):
             report["stop_reason"] = result.get("stopReason")
         report["ok"] = True
