@@ -17,8 +17,8 @@ direct-OAuth transport — and what does Hermes lose if it does?
 | Transport | HTTPS to the Cloud Code Assist relay, official-client UA fingerprint | Local subprocess over stdio, JSON-RPC (ACP) |
 | Auth | Plugin OAuth store (`~/.hermes/antigravity-accounts.json`), pooled | `agy`'s own sign-in (already present; sign-in argv **not measured**) |
 | Model catalogue | Relay `fetchAvailableModels`: 20 ids incl. `gemini-3.8-flash-tiered`, `gemini-3-flash`, `gemini-2.5-flash` (#67) | `session/new`: 4 ids (1.5.30) → 20 ids (1.5.32): `gemini-4-neon/carbon/hydrogen-*`, `gemini-pro-orchestrator*`, `claude-opus/sonnet-5-5-*`. Different set, moves with CLI version |
-| Hermes tool calling | Yes — Hermes tools and tool loop | **No** — `agy` owns the loop (observed: 1 `tool_call` + 1 `tool_call_update`) |
-| Permission authority | Hermes asks the operator | **Not the client**: the observed tool call produced 0 `session/request_permission` and 0 `fs/*` requests |
+| Hermes tool calling | Yes — Hermes tools and tool loop | **No** — `agy` owns the loop (observed: one `tool_call` + `tool_call_update`, `title: "ls -la"`, `kind: "execute"`, completed) |
+| Permission authority | Hermes asks the operator | **Not the client**: that shell command ran to completion with 0 `session/request_permission` and 0 `fs/*` requests (default mode, no `--dangerously-skip-permissions`) |
 | System prompt | Hermes builds it | Prompt forwarded as `session/prompt`; `agy` adds its own instructions (unmeasured) |
 | Streaming | SSE deltas in real time | Wire emits `agent_message_chunk`; Hermes' `ACPClient` buffers a turn and returns chunks after it ends |
 | Per-turn overhead | HTTP request | Process spawn + `session/new` ≈ 1.0–1.2 s, init ≈ 0.12 s (single samples) |
@@ -31,9 +31,10 @@ direct-OAuth transport — and what does Hermes lose if it does?
 
 1. **Hermes tools and the Hermes agent loop.** `agy` runs its own tools; Hermes' tool surface
    and permission prompts do not apply. A user who needs Hermes' tools cannot get them via ACP.
-2. **The operator's veto over tool actions.** The one tool call measured ran without asking the
-   client; `--dangerously-skip-permissions` was not passed. Whether write/shell tools ask is
-   untested, so the safe assumption is: they don't.
+2. **The operator's veto over tool actions.** In default mode (no `--dangerously-skip-permissions`)
+   `agy` ran a **shell command** (`ls -la`, `kind: execute`) to completion and never asked the
+   client. Hermes' ACP client has nothing to answer, so it cannot veto such a call. Whether
+   write/destructive commands also run unasked is untested; assume they may.
 3. **The relay model catalogue.** ACP advertises a different, version-dependent list; today it
    contains no `gemini-3.8-flash*` / `gemini-3-flash` / `gemini-2.5-flash` ids.
 4. **Real-time token streaming as Hermes users experience it** — the core ACP client synthesizes
@@ -68,7 +69,8 @@ operator records a sign-off.
 
 ## Open questions kept explicit
 
-- Which tool ran in run 3 (title/kind), and whether write/shell tools request permission.
+- Whether write/destructive commands also run without `session/request_permission` (a shell
+  `ls -la` already ran unasked).
 - Sign-in argv for `agy`; behaviour of an unsigned CLI (is it `-32000`?).
 - Whether the advertised catalogue depends on `agy` version only, or also account tier / `--agent`.
 - Whether `usage_update` tokens match real consumption (for quota display).
