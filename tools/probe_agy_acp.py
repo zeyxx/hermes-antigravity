@@ -201,8 +201,31 @@ def _pump_stderr(stream, sink: deque) -> None:
         sink.append(line.rstrip("\n"))
 
 
+def _permission_result(options: object, permission_answer: str) -> tuple[dict, str]:
+    """Build the session/request_permission result for the configured policy.
+
+    ``cancelled`` mirrors Hermes' ACPClient today (it answers cancelled
+    unconditionally). ``allow`` selects the first allow-class option offered by
+    the CLI, which bounds what a future client-side approval could do.
+    """
+    if permission_answer == "allow" and isinstance(options, list):
+        for option in options:
+            if not isinstance(option, dict):
+                continue
+            option_id = option.get("optionId")
+            kind = str(option.get("kind") or "")
+            if option_id and (kind.startswith("allow")
+                              or "allow" in str(option_id).lower()):
+                return (
+                    {"outcome": {"outcome": "selected", "optionId": option_id}},
+                    f"selected:{option_id}",
+                )
+    return {"outcome": {"outcome": "cancelled"}}, "cancelled"
+
+
 def probe_live(
-    argv: list[str], *, timeout: float, prompt_text: str, cwd: str
+    argv: list[str], *, timeout: float, prompt_text: str, cwd: str,
+    permission_answer: str = "cancelled",
 ) -> dict:
     report: dict = {
         "ok": False,
@@ -221,7 +244,7 @@ def probe_live(
         "update_keys": {},
         "tool_calls": [],
         "permission_requests": 0,
-        "permission_answer": "cancelled",
+        "permission_answer": permission_answer,
         "auth_error_code": None,
         "exit_code": None,
         "stderr_excerpt": [],
@@ -269,7 +292,10 @@ def probe_live(
         method = str(message.get("method") or "")
         if method == "session/request_permission":
             report["permission_requests"] += 1
-            result: dict = {"outcome": {"outcome": "cancelled"}}
+            params = message.get("params") if isinstance(message.get("params"), dict) else {}
+            result, chosen = _permission_result(
+                params.get("options"), permission_answer)
+            report["permission_answer"] = chosen
         else:
             if not fs_refused and method.startswith("fs/"):
                 fs_refused = True
@@ -416,6 +442,8 @@ def main(cli_args: list[str] | None = None) -> int:
     ap.add_argument("--timeout", type=float, default=60.0, help="whole-session budget in seconds")
     ap.add_argument("--prompt", default="Reply with exactly: OK", help="text sent as session/prompt")
     ap.add_argument("--cwd", default=None, help="session workspace (default: current directory)")
+    ap.add_argument("--permission-answer", choices=("cancelled", "allow"), default="cancelled",
+                    help="answer to session/request_permission (default: cancelled, Hermes core's behavior)")
     ap.add_argument("--dry-run", action="store_true", help="print the argv and exit without spawning")
     parsed = ap.parse_args(cli_args)
 
@@ -429,6 +457,7 @@ def main(cli_args: list[str] | None = None) -> int:
         timeout=parsed.timeout,
         prompt_text=parsed.prompt,
         cwd=parsed.cwd or os.getcwd(),
+        permission_answer=parsed.permission_answer,
     )
     print(json.dumps(report, indent=2))
     return 0 if report["ok"] else 1

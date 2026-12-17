@@ -40,9 +40,10 @@ def _probe(extra_args: list[str], *, env: dict | None = None, timeout: float = 6
     return done
 
 
-def _fake_cli(mode: str, *, answer_path: str = "", timeout: float = 10):
+def _fake_cli(mode: str, *, answer_path: str = "", timeout: float = 10,
+              extra_args: list | None = None):
     args = ["--command", sys.executable, "--args", json.dumps([str(FAKE), "acp"]),
-            "--timeout", str(timeout)]
+            "--timeout", str(timeout), *(extra_args or [])]
     env = {"FAKE_AGY_MODE": mode, "FAKE_AGY_ANSWER": answer_path}
     return _probe(args, env=env)
 
@@ -107,6 +108,18 @@ def test_permission_request_is_answered_cancelled():
         report = json.loads(done.stdout)
         assert report["permission_requests"] == 1
         assert Path(answer_path).read_text(encoding="utf-8") == "cancelled"
+
+
+def test_permission_answer_allow_selects_an_allow_option():
+    with tempfile.TemporaryDirectory() as directory:
+        answer_path = os.path.join(directory, "answer.txt")
+        done = _fake_cli("permission", answer_path=answer_path,
+                         extra_args=["--permission-answer", "allow"])
+        assert done.returncode == 0, done.stdout + done.stderr
+        report = json.loads(done.stdout)
+        assert report["permission_requests"] == 1
+        assert Path(answer_path).read_text(encoding="utf-8") == "selected"
+        assert report["permission_answer"] == "selected:allow"
 
 
 def test_auth_error_code_is_reported():

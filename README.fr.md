@@ -65,7 +65,8 @@ et les runs bruts dans [`docs/measurements/2026-12-16-agy-acp.md`](docs/measurem
 
 Les mesures viennent de `tools/probe_agy_acp.py` — un rapport JSON par run ; `--dry-run`
 affiche l'argv (expurgé) et ne lance rien. En live, il lance le `agy` connecté et envoie un
-prompt : geste opérateur, pas un test.
+prompt : geste opérateur, pas un test. `--permission-answer allow` sélectionne la première
+option allow proposée par le CLI au lieu du `cancelled` par défaut (comportement actuel du core Hermes).
 
 ## 🏗️ Architecture
 
