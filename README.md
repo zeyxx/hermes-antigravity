@@ -63,9 +63,12 @@ and the raw runs in [`docs/measurements/2026-12-16-agy-acp.md`](docs/measurement
 
 - **No Hermes tool calling.** `agy` owns the agent loop and runs its own tools; the Hermes
   tool surface and system prompt do not apply.
-- **Permissions are not shown to you.** An `edit` tool triggers `session/request_permission`,
-  which Hermes' ACP client answers `cancelled` unconditionally — the edit fails silently. A
-  shell `ls -la` ran to completion without asking at all.
+- **Permissions are not shown to you — and gating is context-dependent.** In a git-repo cwd,
+  an `edit` and a non-read shell command (`printf hi > exec-test.txt`) each trigger
+  `session/request_permission`, which Hermes' ACP client answers `cancelled`
+  unconditionally — they fail silently. In a plain `/tmp` cwd an `edit` ran with no request
+  at all; a read-only `ls -la` ran ungated everywhere. A client `allow` answer does unlock a
+  gated edit (measured 2026-12-17), but Hermes core has no seam to ask you.
 - **A different, version-dependent model list.** The picker asks `session/new` live and
   keeps no curated fallback; what it advertises moved from 4 ids (1.5.30) to 20 (1.5.32) and
   is not the relay catalogue above.
