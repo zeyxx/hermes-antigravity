@@ -3,6 +3,16 @@
 > bans. The plugin is ACP-only; `antigravity-acp` is its sole provider. This
 > record is kept for historical measurements and rationale.
 
+> **Update (2026-12-17, live Hermes relay):** with Hermes 1.0.5+2 (core
+> `111c23a3`), `agent.acp_openai_bridge` forwards Hermes tool schemas into the
+> prompt and parses `<tool_call>` back into Hermes tools. Live
+> `hermes chat --provider antigravity-acp` turns executed Hermes `write_file`
+> and `terminal` successfully, so the "no Hermes tool calling" rows below
+> describe the earlier raw ACP probe path only. The unconditional `cancelled`
+> permission answer still applies when `agy` uses a native gated tool instead
+> of a bridged Hermes tool. See
+> `docs/measurements/2026-12-17-hermes-acp-relay.md`.
+
 # Decision record — ACP vs direct-OAuth for the Antigravity provider
 
 **Status:** ACCEPTED — Phase A validated and signed off on 2026-12-16 by Titouan Corneloup (`@zeyxx`), scope: ACP as an opt-in provider (`antigravity-acp`) beside the direct-OAuth default, which stays unchanged; Phase B implementation authorised.

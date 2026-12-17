@@ -7,9 +7,13 @@ removed in v3.0.0 because it impersonated Google's official client and led to
 account bans.
 
 Measured behaviour (issue #61, ``agy`` 1.5.30 → 1.5.32) is recorded in
-``docs/measurements/2026-12-16-agy-acp.md``. Under ACP the CLI owns the agent
-loop: Hermes' tools and system prompt do not apply, the core answers every
-permission request ``cancelled``, and each turn spawns a process.
+``docs/measurements/2026-12-16-agy-acp.md``; end-to-end Hermes relay runs are
+in ``docs/measurements/2026-12-17-hermes-acp-relay.md``. Under ACP the CLI
+owns the agent loop. The current Hermes core forwards the conversation and
+Hermes tool schemas as prompt text and parses ``<tool_call>`` blocks back into
+Hermes tool calls; when ``agy`` uses a native gated tool instead, the core
+answers ``session/request_permission`` with ``cancelled``. Each turn spawns a
+process.
 """
 from __future__ import annotations
 
