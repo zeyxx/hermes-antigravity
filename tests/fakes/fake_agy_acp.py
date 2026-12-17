@@ -130,8 +130,10 @@ def main() -> int:
                     "sessionId": "fake-session-1",
                     "update": {
                         "sessionUpdate": "tool_call",
-                        "toolCall": {"toolCallId": "call-1", "title": "list files",
-                                     "kind": "read", "status": "pending"},
+                        "toolCallId": "call-1",
+                        "title": "list files",
+                        "kind": "read",
+                        "status": "pending",
                     },
                 },
             })
@@ -141,7 +143,8 @@ def main() -> int:
                     "sessionId": "fake-session-1",
                     "update": {
                         "sessionUpdate": "tool_call_update",
-                        "toolCall": {"toolCallId": "call-1", "status": "completed"},
+                        "toolCallId": "call-1",
+                        "status": "completed",
                     },
                 },
             })

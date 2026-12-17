@@ -92,6 +92,9 @@ def test_probe_reports_models_and_timings():
     assert report["tool_calls"] == [
         {"toolCallId": "call-1", "title": "list files", "kind": "read", "status": "completed"}
     ]
+    assert report["update_keys"]["tool_call"] == [
+        "kind", "sessionUpdate", "status", "title", "toolCallId"
+    ]
     assert report["permission_requests"] == 0
     assert report["exit_code"] is not None
 
