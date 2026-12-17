@@ -61,19 +61,34 @@ lit `os.environ` directement.
 
 ## Ce que ACP apporte — et ce qu'il n'apporte pas
 
-- **Pas de tool calling Hermes ni de prompt système :** `agy` garde la boucle
-  d'agent et exécute ses propres outils.
-- **Permissions décidées par le CLI :** le core répond `cancelled` aux
-  requêtes de permission ACP ; les éditions ou commandes shell peuvent être
-  refusées silencieusement ou, hors d'un dépôt git, exécutées sans demande.
+Mesuré sur Hermes `v1.0.5+2.gb63cfb5` (core `111c23a3`) + `agy` 1.5.32.
+Voir [`docs/measurements/2026-12-17-hermes-acp-relay.md`](docs/measurements/2026-12-17-hermes-acp-relay.md)
+pour les runs de bout en bout et [`docs/measurements/2026-12-16-agy-acp.md`](docs/measurements/2026-12-16-agy-acp.md)
+pour la sonde ACP brute.
+
+- **Les outils Hermes passent par un pont texte :** le core sérialise la
+  conversation et les schémas d'outils Hermes dans le prompt
+  (`agent/acp_openai_bridge.py`) et reconvertit les blocs `<tool_call>` en
+  `tool_calls` OpenAI. Les tours live ont utilisé `write_file` et `terminal`
+  de Hermes via le provider ACP, fichiers vérifiés sur disque. `agy` garde sa
+  propre boucle et ses outils natifs ; quand l'outil Hermes correspondant
+  n'est pas exposé, il peut agir avec ses outils natifs.
+- **Les outils natifs peuvent encore buter sur les permissions :** `agy` peut
+  émettre `session/request_permission` pour ses propres actions `edit`/shell
+  gatées, et le core répond actuellement `cancelled` sans condition
+  (`agent/acp_client.py:566`), sans aucune demande à l'opérateur. Le chemin
+  normal avec outils Hermes ne l'a pas déclenché ; une action native gatée
+  échouerait silencieusement. Le contexte compte : certaines actions natives
+  s'exécutent sans demander.
 - **Catalogue de modèles live, dépendant du CLI :** `session/new` annonce les
   modèles ; aucun catalogue statique de repli.
 - **Pas de streaming temps réel :** le client ACP accumule le tour puis
-  renvoie les chunks.
-- **Un processus par tour :** démarrage et création de session ajoutent de la
-  latence.
-
-Mesures : [`docs/measurements/2026-12-16-agy-acp.md`](docs/measurements/2026-12-16-agy-acp.md).
+  renvoie les chunks ; les métadonnées `usage_update`/`tool_call_update` ne
+  remontent pas et l'usage de tokens rapporté est zéro.
+- **Un processus par tour, prompt lourd :** mesuré **21,9 s** pour une réponse
+  texte simple et **38–41 s** pour les tours édition/shell avec tous les
+  schémas d'outils Hermes sérialisés (TTFT médian de la sonde ACP brute :
+  ~2,6 s).
 
 ## Développement
 

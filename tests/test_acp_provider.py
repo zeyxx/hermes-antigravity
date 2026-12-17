@@ -298,6 +298,65 @@ def test_normal_turn_returns_reply():
     assert response.choices[0].finish_reason == "stop"
 
 
+def test_hermes_tool_bridge_round_trip():
+    """The core's text bridge turns `<tool_call>` output into Hermes tool_calls."""
+    if not _ACP_AVAILABLE:
+        return
+    arguments = json.dumps({"path": "/tmp/relay-test.txt", "content": "OK"})
+    payload = {
+        "id": "call_bridge_1",
+        "type": "function",
+        "function": {"name": "write_file", "arguments": arguments},
+    }
+    reply_text = (
+        "before"
+        f"<tool_call>{json.dumps(payload)}</tool_call>"
+        "after"
+    )
+    fake = _FakeAgy(script=[
+        {"op": "chunk", "text": reply_text},
+        {"op": "result", "stopReason": "end_turn"},
+    ])
+    client = fake.client()
+    tools = [{
+        "type": "function",
+        "function": {
+            "name": "write_file",
+            "description": "Write a file",
+            "parameters": {
+                "type": "object",
+                "properties": {"path": {"type": "string"}, "content": {"type": "string"}},
+                "required": ["path", "content"],
+            },
+        },
+    }]
+    try:
+        response = client.chat.completions.create(
+            model="fake-model-a",
+            messages=[{"role": "user", "content": "create /tmp/relay-test.txt"}],
+            tools=tools,
+            timeout=15,
+        )
+        frames = fake.received_frames()
+    finally:
+        fake.stop()
+
+    message = response.choices[0].message
+    assert response.choices[0].finish_reason == "tool_calls"
+    assert len(message.tool_calls) == 1
+    call = message.tool_calls[0]
+    assert call.function.name == "write_file"
+    assert json.loads(call.function.arguments) == {
+        "path": "/tmp/relay-test.txt",
+        "content": "OK",
+    }
+    assert "before" in (message.content or "")
+    assert "after" in (message.content or "")
+    prompts = [frame for frame in frames if frame.get("method") == "session/prompt"]
+    assert prompts, "no session/prompt reached the fake agy"
+    assert "write_file" in json.dumps(prompts[-1])
+
+
 # ── Task 6: env hygiene + auth surface ────────────────────────────────
 def test_agy_child_env_excludes_plugin_secrets():
     if not _ACP_AVAILABLE:

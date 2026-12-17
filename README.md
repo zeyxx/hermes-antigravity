@@ -58,18 +58,31 @@ The Hermes core ACP client resolves these variables; plugin modules never read
 
 ## What ACP gives you — and what it does not
 
-- **No Hermes tool calling or system prompt:** `agy` owns the agent loop and
-  executes its own tools; Hermes tools are not injected.
-- **Permissions are decided by the CLI:** the core answers ACP permission
-  requests `cancelled`; edits or shell commands may be silently refused or,
-  outside a git working tree, executed without a prompt.
+Measured on Hermes `v1.0.5+2.gb63cfb5` (core `111c23a3`) + `agy` 1.5.32.
+See [`docs/measurements/2026-12-17-hermes-acp-relay.md`](docs/measurements/2026-12-17-hermes-acp-relay.md)
+for the end-to-end runs and [`docs/measurements/2026-12-16-agy-acp.md`](docs/measurements/2026-12-16-agy-acp.md)
+for the raw ACP probe.
+
+- **Hermes tools are bridged as text:** the core serializes the conversation
+  and Hermes tool schemas into the prompt (`agent/acp_openai_bridge.py`) and
+  parses `<tool_call>` blocks back into OpenAI `tool_calls`. Live turns used
+  Hermes `write_file` and `terminal` through the ACP provider with files
+  verified on disk. `agy` keeps its own agent loop and tools; when the
+  matching Hermes tool is not exposed, it can act with its native tools.
+- **Native tools can still hit the permission wall:** `agy` may emit
+  `session/request_permission` for its own gated edit/shell actions, and the
+  core currently answers `cancelled` unconditionally
+  (`agent/acp_client.py:566`) with no operator prompt. In the default
+  tool-bridged path this was not reached; a gated native action would fail
+  silently. Context matters: some native actions run without asking.
 - **Model list is live and CLI-dependent:** `session/new` advertises the
   models; there is no static fallback catalogue.
 - **No real-time streaming:** the ACP client buffers a turn and returns chunks
-  after completion.
-- **One process per turn:** startup and session creation add latency.
-
-Measurements: [`docs/measurements/2026-12-16-agy-acp.md`](docs/measurements/2026-12-16-agy-acp.md).
+  after completion; `usage_update`/`tool_call_update` metadata is not
+  propagated and reported token usage is zero.
+- **One process per turn, heavy prompt:** measured **21.9 s** for a simple text
+  reply and **38–41 s** for edit/shell turns with all default Hermes tool
+  schemas serialized into the prompt (raw ACP TTFT medians were ~2.6 s).
 
 ## Development
 
