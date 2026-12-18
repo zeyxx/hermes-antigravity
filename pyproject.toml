@@ -1,10 +1,12 @@
-[build-system]
-requires = ["setuptools>=61.0"]
-build-backend = "setuptools.build_meta"
-
+# No build-system table on purpose: Hermes's plugin manager treats a project
+# with one as an installable workspace package, installing hermes_antigravity
+# and its `antigravity` entry point beside the cloned plugin directory
+# (`model-providers/antigravity`), which lists the plugin twice. Without it,
+# `uv build` still emits the wheel/sdist with the PyPI entry point, while PM
+# loads the plugin in place without materializing an environment package.
 [project]
 name = "hermes-antigravity"
-version = "3.0.0"
+version = "3.0.1"
 description = "Google Antigravity via the official Antigravity CLI (agy acp) - ACP model provider plugin for Hermes Agent"
 readme = "README.md"
 requires-python = ">=3.10"

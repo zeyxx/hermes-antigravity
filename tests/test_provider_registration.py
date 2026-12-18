@@ -48,6 +48,18 @@ def test_plugin_code_reads_no_environment_secrets():
     assert offenders == [], f"environment reads in plugin modules: {offenders}"
 
 
+def test_pyproject_does_not_opt_into_workspace_packaging():
+    """Keep PM from installing a second, entry-point copy of the plugin.
+
+    A build-system table makes Hermes's plugin manager install the repo as a
+    workspace package (entry point ``antigravity``) alongside the cloned
+    directory (``model-providers/antigravity``), listing it twice.
+    """
+    text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert "[build-system]" not in text
+    assert 'antigravity = "hermes_antigravity"' in text
+
+
 def test_removed_direct_modules_are_absent():
     for name in (
         "accounts.py", "auth.py", "client.py", "models.py", "quota.py",
