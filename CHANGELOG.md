@@ -1,0 +1,36 @@
+# Changelog
+
+All notable changes to `hermes-antigravity`. Versions follow the tags in
+[GitHub Releases](https://github.com/zeyxx/hermes-antigravity/releases).
+
+## [3.0.1] — 2026-12-18
+
+### Fixed
+
+- Prevent duplicate plugin listing when cloned into
+  `plugins/model-providers/antigravity`: remove the `[build-system]` table from
+  `pyproject.toml` so Hermes's plugin manager loads the directory in place
+  instead of installing an editable package with a second `antigravity` entry
+  point. PEP 517 builds still produce wheel + sdist through the default
+  setuptools backend.
+- Add a regression test asserting the project does not opt into workspace
+  packaging.
+
+## [3.0.0] — 2026-12-18
+
+### Changed
+
+- **Breaking:** the plugin is ACP-only. The direct OAuth / Cloud Code Assist
+  transport was removed after account-ban risk; it no longer implements OAuth,
+  token storage, or a wire client.
+- Requires Hermes Agent `>= 0.22.6` (`agent.acp_client`). Registers the
+  `antigravity-acp` provider (alias `agy-acp`) and delegates login to the
+  official `agy` CLI.
+- Adds boundary and release gates: `tools/check_acp_only.py`,
+  `tools/check_release_version.py`, bilingual README, measurements and
+  decision records.
+
+## [1.9.1] — 2026-12-17
+
+- Last pre-ACP release; maintained the direct transport and upstream CLI
+  fingerprint drift checks. Superseded by v3.0.0.

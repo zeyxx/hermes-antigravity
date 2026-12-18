@@ -1,0 +1,18 @@
+Third-Party Attribution & Provenance
+
+This project adapts and ports architectural patterns, Google Cloud Code Assist
+endpoint discovery, and OAuth PKCE integration originally researched and
+published by Rahul Arya in `pi-antigravity` for the Pi Coding Agent
+(`@earendil-works/pi`):
+
+- Upstream project: https://github.com/Rahularya01/pi-antigravity
+- Copyright: (c) Rahul Arya
+- License: MIT License
+
+The original MIT copyright notice and permission terms are acknowledged and
+preserved in accordance with open-source provenance standards.
+
+Note: the direct OAuth / Cloud Code Assist transport was removed from this
+project in v3.0.0; this attribution records the origin of architectural
+patterns and remains for provenance. The project's own license text is in
+`LICENSE`.

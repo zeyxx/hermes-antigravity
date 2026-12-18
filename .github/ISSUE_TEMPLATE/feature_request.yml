@@ -1,0 +1,31 @@
+name: Feature request
+description: Propose a scoped improvement to hermes-antigravity.
+title: "[feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This plugin is ACP-only and stores no credentials. Proposals that restore
+        direct OAuth/token handling or read environment secrets are out of scope.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What user need or limitation are you trying to solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What change would you like, and which layer owns it (plugin, docs, or Hermes core)?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and constraints
+      description: Existing docs, measurements, or upstream issues considered.
+    validations:
+      required: false
