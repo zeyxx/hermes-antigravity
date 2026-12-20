@@ -1,7 +1,7 @@
 # Migration v2 → v3
 
 v3.0.0 removed the direct OAuth / Cloud Code Assist transport after account-ban
-risk. v3.0.1 keeps the ACP-only provider and fixes duplicate plugin discovery
+risk. v3.0.2 keeps the ACP-only provider and fixes duplicate plugin discovery
 when the repository is cloned into a Hermes profile. There is no compatibility
 mode that restores the removed transport.
 
@@ -14,16 +14,16 @@ mode that restores the removed transport.
 ## 2. Replace the plugin
 
 Back up your profile configuration, then replace the plugin directory (for
-example `~/.hermes/plugins/model-providers/antigravity`) with tag **v3.0.1** or
+example `~/.hermes/plugins/model-providers/antigravity`) with tag **v3.0.2** or
 use your Hermes plugin installer to install/update it.
 
-v3.0.1's `pyproject.toml` deliberately has no `[build-system]` table so Hermes's
+v3.0.2's `pyproject.toml` deliberately has no `[build-system]` table so Hermes's
 plugin manager loads the cloned directory in place rather than installing an
 editable package with a second `antigravity` entry point. Keep that omission
 when copying or packaging the plugin.
 
 If an older install created an editable package or duplicated plugin row,
-verify the installed copy is v3.0.1 and check `hermes plugins list --plain`
+verify the installed copy is v3.0.2 and check `hermes plugins list --plain`
 before continuing. Do not hand-edit Hermes's managed environments while a
 gateway is upgrading them; remove stale editable packages only after a backup.
 
@@ -60,7 +60,7 @@ instruction and creates no credential row.
 Restart the gateway from a normal shell or service manager (not from inside a
 running gateway session), then verify:
 
-- `hermes plugins list --plain` shows one antigravity row at v3.0.1;
+- `hermes plugins list --plain` shows one antigravity row at v3.0.2;
 - `hermes chat --provider antigravity-acp -m gemini-4-hydrogen -q "Reply with exactly: OK" -Q --format text` returns `OK`;
 - the `agy` log shows the model switched to `Gemini 4 Hydrogen (High)`.
 

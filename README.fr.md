@@ -14,12 +14,13 @@ dialogue avec le CLI via l'Agent Client Protocol (ACP) à travers la couture
 `agent.acp_client` du core. Le plugin ne stocke et ne lit aucun identifiant :
 `agy` gère sa propre connexion.
 
-> **v3.0.1 — version courante (ACP uniquement).** La v3.0.0 a retiré l'ancien
+> **v3.0.2 — version courante (ACP uniquement).** La v3.0.0 a retiré l'ancien
 > transport direct OAuth / Cloud Code Assist : il se présentait comme le client
 > officiel de Google et a conduit à des bannissements de comptes. Ce plugin
 > n'implémente plus OAuth, stockage de jetons ni client réseau ; il pilote
 > uniquement le CLI officiel. La v3.0.1 corrige la découverte en double du
-> plugin sur une installation par répertoire. Utiliser un agent via `agy`
+> plugin sur une installation par répertoire. La v3.0.2 expose les modèles ACP
+> live à `/model` et au sélecteur Desktop. Utiliser un agent via `agy`
 > reste soumis aux conditions Antigravity de Google — à lire avant usage.
 
 ## Documentation
@@ -41,13 +42,13 @@ Commencer par l'[index de documentation](docs/index.md) : [architecture](docs/ar
 
 ## Installation et activation
 
-1. Installez le plugin dans votre profil Hermes (clonez le tag `v3.0.1` dans
+1. Installez le plugin dans votre profil Hermes (clonez le tag `v3.0.2` dans
    `~/.hermes/plugins/model-providers/antigravity`, ou utilisez votre
    installateur de plugins). Les artefacts de paquet sont aussi publiés sur
    PyPI sous `hermes-antigravity` ; le clone de répertoire reste l'installation
    standard du plugin.
    ```bash
-   git clone --branch v3.0.1 --depth 1 \
+   git clone --branch v3.0.2 --depth 1 \
      https://github.com/zeyxx/hermes-antigravity.git \
      ~/.hermes/plugins/model-providers/antigravity
    ```
@@ -61,7 +62,7 @@ Commencer par l'[index de documentation](docs/index.md) : [architecture](docs/ar
    avec `agy` ; aucune ligne du credential pool n'est créée.
 4. Redémarrez le gateway depuis un shell normal ou le gestionnaire de service,
    puis vérifiez que `hermes plugins list --plain` montre une seule ligne
-   antigravity en v3.0.1 et qu'un tour de chat réel aboutit.
+   antigravity en v3.0.2 et qu'un tour de chat réel aboutit.
 
 ### Surcharges d'environnement
 
@@ -86,8 +87,8 @@ lit `os.environ` directement.
 
 ## Ce que ACP apporte — et ce qu'il n'apporte pas
 
-Dernières mesures live du relais (**2026-12-18**, Hermes v1.0.6, plugin
-v3.0.1, `agy` 1.6.0) : tours texte à chaud **17,2 s** (Hydrogen) et **24,7 s**
+Mesures live du relais du **2026-12-18** (plugin v3.0.1, Hermes v1.0.6,
+`agy` 1.6.0) : tours texte à chaud **17,2 s** (Hydrogen) et **24,7 s**
 (Neon) ; le premier tour texte Hydrogen a pris **52,0 s** avec le démarrage à
 froid. Les tours édition/shell avec outils par défaut (échantillons uniques)
 allaient de **44,5 s** à **160,3 s**, avec une variance fournisseur notable ;
@@ -134,7 +135,7 @@ La suite n'utilise que la bibliothèque standard (pas de pytest) :
 export PYTHONPATH=".:$HOME/.hermes/hermes-agent"
 python3 tools/run_tests.py
 python3 tools/check_acp_only.py
-python3 tools/check_release_version.py v3.0.1
+python3 tools/check_release_version.py v3.0.2
 uvx ruff@0.17.7 check .
 hermes plugins validate --json .
 ```

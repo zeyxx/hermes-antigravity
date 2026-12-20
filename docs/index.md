@@ -21,7 +21,7 @@ Cloud Code Assist transport.
 
 ## Current status
 
-- **Release:** v3.0.1 (GitHub + PyPI).
+- **Release:** v3.0.2 (GitHub + PyPI).
 - **Provider:** `antigravity-acp` (alias `agy-acp`), ACP-only.
 - **Credential owner:** `agy`; the plugin never reads or stores credentials.
 - **Known upstream display issue:** `hermes plugins show` can print

@@ -1,6 +1,6 @@
 name: antigravity
 kind: model-provider
-version: 3.0.1
+version: 3.0.2
 description: Google Antigravity via the official Antigravity CLI (agy acp) - ACP model provider for Hermes Agent
 author: Sovereign Operator
 # The ACP client seam (`agent.acp_client`) is available from Hermes v0.22.6.
