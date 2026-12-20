@@ -94,7 +94,7 @@ if ACPClient is not None:
             return AntigravityACPClient(**client_kwargs)
 
         def discover_models(self, **_: Any) -> list[dict[str, Any]]:
-            """Live models advertised by ``session/new`` — the seam the model picker calls.
+            """Live models advertised by ``session/new``.
 
             ``[]`` (not ``None``) on failure: ``static_models`` and ``fallback_models`` are
             deliberately empty, so a broken CLI never resurrects curated ids.
@@ -104,6 +104,14 @@ if ACPClient is not None:
             except Exception:
                 return []
             return [{"id": model_id, "label": model_id} for model_id in models]
+
+        def fetch_models(self, **_: Any) -> list[str] | None:
+            """Live catalog for Hermes' picker (``/model`` and Desktop), via ``session/new``."""
+            try:
+                rows = self.discover_models()
+            except Exception:
+                return None
+            return [row["id"] for row in rows] or None
 
         def setup_status(self, **_: Any) -> dict[str, Any]:
             """Whether ``agy`` is on PATH and answers an ACP session (spawns the CLI once)."""
