@@ -212,6 +212,19 @@ def test_discover_models_returns_acp_ids_without_placeholder():
     assert "acp" not in {row["id"] for row in rows}
 
 
+def test_fetch_models_returns_acp_ids_for_picker():
+    if not _ACP_AVAILABLE:
+        return
+    fake = _FakeAgy(advertise=[
+        {"modelId": "gemini-3.8-flash-tiered"},
+        {"modelId": "claude-opus-5-5-disabled", "_meta": {"disabled": True}},
+    ])
+    try:
+        assert antigravity_acp_profile().fetch_models() == ["gemini-3.8-flash-tiered"]
+    finally:
+        fake.stop()
+
+
 def test_static_and_fallback_models_are_empty():
     if not _ACP_AVAILABLE:
         return
