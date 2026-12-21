@@ -105,6 +105,13 @@ base précédente : [`2026-12-17`](docs/measurements/2026-12-17-hermes-acp-relay
   de Hermes via le provider ACP, fichiers vérifiés sur disque. `agy` garde sa
   propre boucle et ses outils natifs ; quand l'outil Hermes correspondant n'est
   pas exposé, il peut essayer ses outils natifs.
+- **Rendu du prompt côté plugin (v3.0.2+ local) :** le plugin remplace le texte du
+  prompt ACP pour conserver nom/arguments des `tool_calls` assistant, étiqueter
+  comme non humains les évènements internes Hermes (`[ASYNC DELEGATION ...]`,
+  notices de compaction) et ajouter un bloc d'état autoritaire quand une
+  délégation d'arrière-plan est finie. Corrige la boucle mesurée où le modèle
+  ACP répétait que les sous-agents tournaient alors que le lot complet était
+  déjà livré. Le relais du cœur reste inchangé.
 - **Les outils natifs peuvent encore buter sur les permissions :** `agy` peut
   émettre `session/request_permission` pour ses propres actions `edit`/shell
   gatées, et le core Hermes v1.0.6 répond actuellement `cancelled` sans

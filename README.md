@@ -100,6 +100,13 @@ earlier baseline: [`2026-12-17`](docs/measurements/2026-12-17-hermes-acp-relay.m
   Hermes `write_file` and `terminal` through the ACP provider with files
   verified on disk. `agy` keeps its own agent loop and tools; when the
   matching Hermes tool is not exposed, it may try its native tools.
+- **Plugin-side prompt rendering (v3.0.2+ local):** the plugin overrides the
+  ACP prompt text so assistant `tool_calls` keep their name/arguments, Hermes
+  internal events (`[ASYNC DELEGATION ...]`, compaction notices) are labelled
+  as non-human, and a finished background delegation gets an authoritative
+  runtime-state block. This fixes the measured stuck loop where an ACP model
+  kept replying that subagents were still running after the completed batch
+  had already been delivered. The core relay remains unchanged.
 - **Native tools can still hit the permission wall:** `agy` may emit
   `session/request_permission` for its own gated edit/shell actions, and Hermes
   core v1.0.6 answers `cancelled` unconditionally
