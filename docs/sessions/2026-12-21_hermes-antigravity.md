@@ -15,8 +15,11 @@
   - `fb1ff78` — `fix(acp): expose live models to /model and Desktop picker (#99)`
   - `233b2be` — `test(acp): cover picker catalog wiring for external_process profiles (#99)`
   - `a0fcb8f` — `docs: declare the TALARIA development fork line`
-- Status: clean worktree; `39/39` tests via `python3 tools/run_tests.py`.
-- No push, no PR opened. Branch is locally ahead/behind `origin/fork/talaria`; reconcile before pushing.
+  - `f4e9216` — `docs: add session router for 2026-12-21`
+  - `7ee0219` — `feat(acp): select an ACP session mode with ANTIGRAVITY_ACP_MODE`
+  - `5a3bb12` — `feat(acp): opt into allow_once for native agy permissions`
+- Status: clean worktree. `44/44` with `HERMES_CORE=/home/user/projects/.worktrees/hermes-agent/talaria-core-dev`; `42/44` with the installed core (2 mode/permission failures).
+- No push, no PR opened. Branch is locally ahead/behind `origin/fork/talaria`; reconcile before pushing. Local history has a redundant `aff3f70` permission commit; final tree is from `5a3bb12`.
 
 ## Picker fix (done)
 
@@ -24,12 +27,15 @@
 - `tests/test_acp_provider.py`: covers `fetch_models` and its wiring into `hermes_cli.models.provider_model_ids`.
 - Do not resurrect curated model IDs on failure; the picker must stay empty rather than fake a catalog.
 
-## Blocked / not on active branch
+## Core dev / live gate
 
-- ACP mode/permission commits: `ac81796` / `67e5e15`, preserved on `backup/acp-mode-permission` at `67e5e15`.
-  They add `mode_env_var` / `permission_env_var`; they do not contain the runtime behavior.
-- The installed Hermes core (`~/.hermes/hermes-agent`, version `1.0.6`) does not read those variables. The plugin rule 11 forbids `os.environ` / `os.getenv` in plugin modules.
-- Therefore mode/permission is blocked on a core change (or an approved supported hook). Do not merge or fake it into the plugin. The active branch stays green without it.
+- Core dev worktree: `/home/user/projects/.worktrees/hermes-agent/talaria-core-dev`, branch `talaria/dev`, HEAD `ed6e13a`.
+  - `3ca0472` — providers can apply an advertised session mode.
+  - `25e0c3d` — `permission_response` hook on `ACPClient`.
+  - `ed6e13a` — opt-in allow-once permission policy via env var.
+- The plugin branch now carries the matching `mode_env_var` / `permission_env_var` attrs and tests. The plugin itself still does not read `os.environ`; the core dev reads the attrs.
+- Live core (`~/.hermes/hermes-agent`, 1.0.6) is `main`, not `talaria/dev`, so mode/permission are inactive there. Installing/using core dev is a runtime change and needs operator approval.
+- Do not fake plugin-side env reads; the rule 11 guard would fail.
 
 ## Old-session block (background)
 
@@ -44,6 +50,7 @@
 cd /home/user/projects/hermes-antigravity
 git status -sb
 python3 tools/run_tests.py
+HERMES_CORE=/home/user/projects/.worktrees/hermes-agent/talaria-core-dev python3 tools/run_tests.py
 git log --oneline -8
 git worktree list
 ```
