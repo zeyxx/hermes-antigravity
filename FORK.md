@@ -1,54 +1,69 @@
-# TALARIA development fork (`fork/talaria`)
+# TALARIA fork line (`fork/talaria`)
 
-This branch carries TALARIA's local increments for `hermes-antigravity` while
-`main` remains the public, upstream-compatible release line (`v3.0.1`).
+Two maintained variants of this plugin:
 
-## Divergence from main
+| Variant | Branch | Core it targets | State |
+|---|---|---|---|
+| Upstream-aligned | `main` | public `NousResearch/hermes-agent` (`>= 0.22.6`, tested against `b15b1618534`) | release line `v3.0.2`; only features that work on a vanilla upstream core |
+| Fork-aligned | `fork/talaria` | `zeyxx/hermes-agent:talaria/dev` @ `3a6e1568faf` (upstream `main` `b15b1618534` + six ACP commits) | TALARIA working line (PR #102 merged here) |
 
-Based on `main` at `v3.0.1` (`3e5b529`), this line adds two commits:
+`main` stays clean: do not merge fork-only hooks or fork-only feature tests into
+it. An upstream-compatible feature goes to `main` through a PR and must pass its
+tests against vanilla upstream core. Fork-only work goes to `fork/talaria`, paired
+with the core fork line.
 
-- `67e5e15` — select an advertised ACP session mode with `ANTIGRAVITY_ACP_MODE`
-  (`default`, `accept-edits`, `auto`, `plan`; unset keeps the agent default).
-- `ac81796` — opt into native permission responses with
-  `ANTIGRAVITY_ACP_PERMISSION=allow-once`: selects the request's offered
-  `allow_once` option, never `allow_always`; anything else cancels.
+## Fork-only increments (`fork/talaria` on top of `main` `v3.0.2`)
 
-These changes need core ACP hooks that stable Hermes Agent `v1.0.6` does not
-ship. The convergence path is upstream Hermes Agent:
+- session mode (`ANTIGRAVITY_ACP_MODE`) via the `mode_env_var` core hook.
+- opt-in native permissions (`ANTIGRAVITY_ACP_PERMISSION=allow-once`) via the
+  `permission_env_var` / `permission_response` core hooks.
+- thought-level selection (`ANTIGRAVITY_ACP_THOUGHT_LEVEL`) via the
+  `thought_level_env_var` core hook.
+- prompt rendering of Hermes internal events / tool calls and prompt-result
+  usage reporting; live streaming override and idle-session reuse.
+- `capabilities.json` (this fork variant) and
+  `docs/qualification/2026-12-23-vm120.md`.
 
-- `NousResearch/hermes-agent#172069` — `feat/acp-session-mode`
-- `NousResearch/hermes-agent#171942` — `feat/acp-permission-hook`
+Tests on VM120: against the paired core `talaria/dev` **62/62**; against vanilla
+upstream `main` `b15b1618534` **58/62**, the four failures being the fork-only
+features above (expected — they are not part of the upstream-aligned `main`
+variant).
 
-The two feature tests fail against a vanilla `v1.0.6` core and pass against the
-paired core fork line below. Do not deploy this branch on a production host
-until that pair is qualified.
+## Paired core line (`zeyxx/hermes-agent:talaria/dev`)
 
-## Paired core line
+`talaria/dev` is upstream `main` `b15b1618534a3ae6ae334320a86e7e1141fc865e`
+plus six commits:
 
-`zeyxx/hermes-agent` branch `talaria/dev` is based on upstream tag `v1.0.6`
-(`bfc3c81`) and carries the two upstream hook PRs as a small patch queue:
+```
+3a6e1568faf feat(acp): select an advertised thought_level config option
+a614c4fcf5f feat(acp): stream session updates live and reuse idle ACP sessions
+4d70a0a750b fix(acp): render events/tool calls in prompts and report prompt usage
+984f0e6db4b feat(acp): allow an opt-in allow-once permission policy via env var
+04c9aa18433 feat(acp): add permission_response hook to ACPClient
+a97173d2485 feat(acp): let providers apply an advertised session mode
+```
 
-- `3ca047214fd` — apply an advertised session mode via the `session_mode` hook
-  (from #172069, `630ea4efcf`).
-- `25e0c3dd03d` — add the `permission_response` hook to `ACPClient`
-  (from #171942, `462a50a5e82`).
-- `ed6e13a9eadc2d6959e1a59030d944e7027c7800` — allow an opt-in `allow-once`
-  permission policy via env var (from #171942, `359805f4f2d`).
+`zeyxx/hermes-agent:main` mirrors upstream `main`. Upstream contribution
+branches stay based on upstream `main` and carry no fork-only commits:
+`feat/acp-session-mode` (`NousResearch/hermes-agent#172069`) and
+`feat/acp-permission-hook` (`#171942`). Retire a fork patch once its upstream PR
+lands.
 
-The fork keeps `main` aligned with `NousResearch/hermes-agent`'s main; local
-patches live only on `talaria/dev` and are retired patch by patch when upstream
-merges.
+Archives: previous core fork line `talaria/dev` @ `ed6e13a9ead` (base `v1.0.6`)
+→ tag `archive/core-talaria-dev-20261218`; previous plugin `fork/talaria` tips
+→ `archive/fork-talaria-remote-20261223` (`f488e61`) and
+`archive/fork-talaria-local-20261223` (`998b766`); PR #102 pre-consolidation
+head → `archive/plugin-pr102-8e6b2cf`.
 
 ## Maintenance
 
-- Sync from `main` by merge/rebase on each upstream release; keep the two
-  feature commits isolated and upstreamable.
-- `main` stays clean and compatible with the public core; production remains
-  `main` `v3.0.1` + Hermes Agent `v1.0.6` (TALARIA baseline).
-- When the hooks land upstream, open PRs from `fork/talaria` to `main`; after
-  merge, retire the fork-only commits.
-- No fork release has been cut. When one is, bump `plugin.yaml` and
-  `pyproject.toml` in lockstep, pass the repository gates, and record the
-  paired core commit.
-- History: upstream PR #95 (`feat/acp-mode`) was closed while waiting for the
-  core hooks; its commits are preserved here.
+- Keep the core fork `main` equal to upstream `main` (fast-forward only); rebase
+  `talaria/dev` on upstream `main` when updating, then re-qualify on VM120
+  (plugin 62/62, core ACP 77).
+- Rebase `fork/talaria` onto `main` after every `main` release; update the paired
+  core SHA here and in `capabilities.json`.
+- Versioning: both variants currently report `3.0.2`. The first fork release must
+  bump `plugin.yaml` and `pyproject.toml` in lockstep, pass the gates, and record
+  the paired core commit. `main` releases stay plain `vX.Y.Z`.
+- No fork feature ever enters an upstream PR branch; upstream PRs are extracted
+  one issue at a time and tested against vanilla core.

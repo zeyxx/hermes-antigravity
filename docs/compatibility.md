@@ -5,6 +5,7 @@
 | Component | Requirement / tested values |
 |---|---|
 | Plugin | `hermes-antigravity` v3.0.2 (ACP-only; direct transport removed in v3.0.0) |
+| Variant | `fork/talaria` — paired with `zeyxx/hermes-agent:talaria/dev` @ `3a6e1568faf` (upstream `main` `b15b1618534` + six ACP commits); upstream-aligned line is `main` v3.0.2. See [`FORK.md`](../FORK.md). |
 | Hermes Agent | `>= 0.22.6` with the public `agent.acp_client` seam and `agent.acp_openai_bridge` helpers; what the bridge actually does is listed below; live measurements on stable **v1.0.6** |
 | Python | `>= 3.10` (plugin code); test host ran Python 3.14.9 |
 | Antigravity CLI | official `agy` binary on `PATH` (or `ANTIGRAVITY_ACP_COMMAND`); measured with 1.5.x, 1.6.1 and 1.6.3 — session options are read live and vary by CLI version |

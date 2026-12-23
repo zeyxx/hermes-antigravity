@@ -27,6 +27,8 @@ def test_capability_declaration_shape():
     doc = _declaration()
     assert doc["schema"] == "hermes-antigravity.capabilities/v1"
     assert doc["provider"] == "antigravity-acp"
+    assert doc["variant"] == "fork/talaria"
+    assert doc["paired_core"]["branch"] == "talaria/dev"
     features = doc["features"]
     assert _REQUIRED <= features.keys(), f"undeclared features: {_REQUIRED - features.keys()}"
     for name, feature in features.items():

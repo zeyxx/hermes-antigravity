@@ -2,6 +2,13 @@
   "schema": "hermes-antigravity.capabilities/v1",
   "plugin": "antigravity",
   "provider": "antigravity-acp",
+  "variant": "fork/talaria",
+  "paired_core": {
+    "repository": "zeyxx/hermes-agent",
+    "branch": "talaria/dev",
+    "commit": "3a6e1568fafedc861bb2e892dd52de7dec9d826a",
+    "upstream_base": "b15b1618534a3ae6ae334320a86e7e1141fc865e"
+  },
   "scope": "Capabilities of the bridge between Hermes Agent and the official Antigravity CLI (agy acp): this plugin plus the Hermes ACP client/core seam it relies on. A supported feature is implemented; a conditional feature depends on what agy advertises or an explicit opt-in; an unsupported feature is not provided and callers must not assume parity with another provider.",
   "features": {
     "model_catalog": {

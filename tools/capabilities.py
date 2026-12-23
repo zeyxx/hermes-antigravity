@@ -31,7 +31,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.json:
         print(json.dumps(doc, indent=2, ensure_ascii=False))
         return 0
-    print(f"{doc['schema']} — provider {doc['provider']}")
+    variant = doc.get("variant")
+    label = f" — {variant}" if variant else ""
+    print(f"{doc['schema']} — provider {doc['provider']}{label}")
+    if doc.get("paired_core"):
+        pair = doc["paired_core"]
+        print(f"paired core: {pair['repository']}:{pair['branch']} @ {pair['commit']}")
     for name, feature in doc["features"].items():
         requirement = f" (requires: {feature['requires']})" if feature.get("requires") else ""
         print(f"{feature['status']:<11} {name}{requirement}")
