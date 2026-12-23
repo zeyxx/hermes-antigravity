@@ -1,0 +1,88 @@
+{
+  "schema": "hermes-antigravity.capabilities/v1",
+  "plugin": "antigravity",
+  "provider": "antigravity-acp",
+  "scope": "Capabilities of the bridge between Hermes Agent and the official Antigravity CLI (agy acp): this plugin plus the Hermes ACP client/core seam it relies on. A supported feature is implemented; a conditional feature depends on what agy advertises or an explicit opt-in; an unsupported feature is not provided and callers must not assume parity with another provider.",
+  "features": {
+    "model_catalog": {
+      "status": "supported",
+      "note": "Live from session/new: configOptions model option (or legacy models); entries flagged _meta.disabled are filtered; no static fallback catalogue."
+    },
+    "model_selection": {
+      "status": "supported",
+      "note": "session/set_config_option(model) when advertised, else legacy session/set_model; pass base ids only, the level is selected by thought_level."
+    },
+    "usage_reporting": {
+      "status": "supported",
+      "note": "Prompt-result usage is propagated to completion.usage (prompt/completion/total tokens) and in the final streaming chunk."
+    },
+    "streaming_direct": {
+      "status": "supported",
+      "note": "chat.completions.create(stream=True) delegates to the Hermes core streamer when available; emits live chunks and usage."
+    },
+    "streaming_agent_turns": {
+      "status": "unsupported",
+      "note": "Hermes core keeps acp:// providers non-streaming in normal agent turns (agent/turn_api_call.py _should_stream); this plugin cannot opt in."
+    },
+    "session_reuse": {
+      "status": "supported",
+      "note": "The core keeps up to two idle ACP sessions per client (300 s TTL) and reuses one for the next prompt on that client; concurrency starts another session."
+    },
+    "session_mode": {
+      "status": "conditional",
+      "requires": "the session advertises a mode config option or legacy modes",
+      "env": "ANTIGRAVITY_ACP_MODE",
+      "note": "Only advertised, enabled mode ids are sent; the current id is skipped; unknown or rejected values are logged and ignored; applied after model selection."
+    },
+    "thought_level": {
+      "status": "conditional",
+      "requires": "the session advertises a thought_level config option (low, medium, high, xhigh)",
+      "env": "ANTIGRAVITY_ACP_THOUGHT_LEVEL",
+      "note": "Applied after model and mode selection; the current value is not resent and unknown values are logged and ignored."
+    },
+    "permission_requests": {
+      "status": "conditional",
+      "requires": "ANTIGRAVITY_ACP_PERMISSION=allow-once and the request offers allow_once",
+      "env": "ANTIGRAVITY_ACP_PERMISSION",
+      "note": "Default is cancelled; allow_always is never selected; there is no interactive human approval prompt inside the ACP bridge."
+    },
+    "tool_bridge": {
+      "status": "supported",
+      "note": "Hermes tool schemas and transcript are rendered into prompt text; <tool_call>{...}</tool_call> JSON blocks become OpenAI function calls. Unparseable <tool_call text is kept and warned."
+    },
+    "subagent_delegation_events": {
+      "status": "supported",
+      "note": "Async delegation completion and failure notices are rendered as Hermes internal events with an authoritative runtime-state block naming delegation ids; the model is told not to claim subagents are still running."
+    },
+    "fs_bridge": {
+      "status": "supported",
+      "note": "initialize advertises fs.readTextFile and fs.writeTextFile; paths are confined to the session cwd, reads of sensitive files are redacted, approval-gated writes are refused."
+    },
+    "native_agy_tools": {
+      "status": "conditional",
+      "requires": "the session/request_permission request offers allow_once and ANTIGRAVITY_ACP_PERMISSION=allow-once",
+      "env": "ANTIGRAVITY_ACP_PERMISSION",
+      "note": "With default settings a gated native agy action is cancelled; prefer the Hermes tool bridge."
+    },
+    "session_load_resume": {
+      "status": "unsupported",
+      "note": "The core never sends session/load or session/resume; a turn uses a reused idle session or starts a fresh one."
+    },
+    "session_cancel": {
+      "status": "unsupported",
+      "note": "The core sends no session/cancel; a timeout tears the child session down."
+    },
+    "terminal_capability": {
+      "status": "unsupported",
+      "note": "initialize advertises fs only; no terminal ACP capability or terminal/* handlers exist."
+    },
+    "image_input": {
+      "status": "unsupported",
+      "note": "Prompt rendering keeps text parts only; image and other non-text content is dropped."
+    },
+    "slash_commands": {
+      "status": "unsupported",
+      "note": "The bridge neither advertises nor handles ACP slash commands."
+    }
+  }
+}

@@ -24,6 +24,10 @@ Behaviour is driven by environment variables so a test can vary it per run:
 
 ``FAKE_AGY_ADVERTISE``: JSON list of model entries returned by ``session/new``.
 
+``session/new`` also advertises the four measured ACP modes (``default``,
+``accept-edits``, ``auto``, ``plan``); ``session/set_mode`` is accepted and
+logged like every other received frame.
+
 Introspection (``FAKE_AGY_STATE`` set to a directory):
   env.json                 os.environ snapshot of the child
   frames.jsonl             every line the agent received
@@ -172,10 +176,10 @@ def _answer_prompt(message_id: object, mode: str) -> None:
             elif op == "hang":
                 time.sleep(3600)
             elif op == "result":
-                _send({
-                    "jsonrpc": "2.0", "id": message_id,
-                    "result": {"stopReason": step.get("stopReason") or "end_turn"},
-                })
+                result: dict = {"stopReason": step.get("stopReason") or "end_turn"}
+                if isinstance(step.get("usage"), dict):
+                    result["usage"] = step["usage"]
+                _send({"jsonrpc": "2.0", "id": message_id, "result": result})
                 return
         _send({"jsonrpc": "2.0", "id": message_id, "result": {"stopReason": "end_turn"}})
         return
@@ -252,14 +256,48 @@ def main() -> int:
                         continue
                     current = str(entry["modelId"])
                     break
+                model_options = []
+                for entry in entries:
+                    if not isinstance(entry, dict) or not entry.get("modelId"):
+                        continue
+                    option: dict = {"value": str(entry["modelId"])}
+                    if isinstance(entry.get("_meta"), dict):
+                        option["_meta"] = entry["_meta"]
+                    model_options.append(option)
                 _send({
                     "jsonrpc": "2.0", "id": message_id,
                     "result": {
                         "sessionId": "fake-session-1",
                         "models": {"currentModelId": current, "availableModels": entries},
+                        "configOptions": [
+                            {"id": "model", "name": "Model", "category": "model", "type": "select",
+                             "currentValue": current, "options": model_options},
+                            {"id": "thought_level", "name": "Thinking Level", "category": "thought_level",
+                             "type": "select", "currentValue": "high",
+                             "options": [{"value": "low"}, {"value": "medium"},
+                                         {"value": "high"}, {"value": "xhigh"}]},
+                        ],
+                        "modes": {
+                            "currentModeId": "default",
+                            "availableModes": [
+                                {"id": "default", "name": "Default"},
+                                {"id": "accept-edits", "name": "Accept edits"},
+                                {"id": "auto", "name": "Auto"},
+                                {"id": "plan", "name": "Plan"},
+                            ],
+                        },
                     },
                 })
-        elif method in ("session/set_model", "session/set_config_option"):
+        elif method == "session/set_config_option":
+            params = message.get("params") if isinstance(message.get("params"), dict) else {}
+            if params.get("configId") == "thought_level" and params.get("value") not in ("low", "medium", "high", "xhigh"):
+                _send({
+                    "jsonrpc": "2.0", "id": message_id,
+                    "error": {"code": -32602, "message": "invalid thought_level value"},
+                })
+            else:
+                _send({"jsonrpc": "2.0", "id": message_id, "result": {}})
+        elif method in ("session/set_model", "session/set_mode"):
             _send({"jsonrpc": "2.0", "id": message_id, "result": {}})
         elif method == "session/prompt":
             _answer_prompt(message_id, mode)

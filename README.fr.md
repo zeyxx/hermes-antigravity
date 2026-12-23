@@ -68,6 +68,9 @@ Commencer par l'[index de documentation](docs/index.md) : [architecture](docs/ar
 
 - `ANTIGRAVITY_ACP_COMMAND` — binaire du CLI, défaut `agy`.
 - `ANTIGRAVITY_ACP_ARGS` — suffixe d'argv, défaut `acp` (séparé par espaces).
+- `ANTIGRAVITY_ACP_MODE` — mode de session ACP : `default`, `accept-edits`, `auto` ou `plan` (défaut : mode de l'agent).
+- `ANTIGRAVITY_ACP_THOUGHT_LEVEL` — valeur ACP `thought_level` quand l'agent la propose : `low`, `medium`, `high` ou `xhigh` (défaut : valeur de l'agent).
+- `ANTIGRAVITY_ACP_PERMISSION` — optionnel ; seul `allow-once` répond aux demandes de permission ACP natives en sélectionnant l'option `allow_once` proposée (`allow_always` n'est jamais sélectionné ; défaut : annulation).
 
 Le client ACP du core Hermes résout ces variables ; aucun module du plugin ne
 lit `os.environ` directement.
@@ -87,45 +90,28 @@ lit `os.environ` directement.
 
 ## Ce que ACP apporte — et ce qu'il n'apporte pas
 
-Mesures live du relais du **2026-12-18** (plugin v3.0.1, Hermes v1.0.6,
-`agy` 1.6.0) : tours texte à chaud **17,2 s** (Hydrogen) et **24,7 s**
-(Neon) ; le premier tour texte Hydrogen a pris **52,0 s** avec le démarrage à
-froid. Les tours édition/shell avec outils par défaut (échantillons uniques)
-allaient de **44,5 s** à **160,3 s**, avec une variance fournisseur notable ;
-les runs restreints `-t web` n'ont pas répondu, ont expiré ou ont refusé. Ce
-sont des observations, pas un SLA. Commandes et détails :
-[`docs/measurements/2026-12-18-hermes-acp-relay-v3.0.1.md`](docs/measurements/2026-12-18-hermes-acp-relay-v3.0.1.md) ;
-base précédente : [`2026-12-17`](docs/measurements/2026-12-17-hermes-acp-relay.md).
+La passerelle déclare explicitement ses fonctions dans
+[`capabilities.json`](capabilities.json) — à afficher avec
+`python3 tools/capabilities.py`. Résumé :
 
-- **Les outils Hermes passent par un pont texte :** le core sérialise la
-  conversation et les schémas d'outils Hermes dans le prompt
-  (`agent/acp_openai_bridge.py`) et reconvertit les blocs `<tool_call>` en
-  `tool_calls` OpenAI. Les tours live ont utilisé `write_file` et `terminal`
-  de Hermes via le provider ACP, fichiers vérifiés sur disque. `agy` garde sa
-  propre boucle et ses outils natifs ; quand l'outil Hermes correspondant n'est
-  pas exposé, il peut essayer ses outils natifs.
-- **Les outils natifs peuvent encore buter sur les permissions :** `agy` peut
-  émettre `session/request_permission` pour ses propres actions `edit`/shell
-  gatées, et le core Hermes v1.0.6 répond actuellement `cancelled` sans
-  condition (`agent/acp_client.py:566`), sans demande à l'opérateur. Le chemin
-  ponté a fonctionné lors des derniers runs ; une action native gatée
-  échouerait silencieusement. Ne comptez pas sur `-t web` comme repli d'écriture
-  native.
-- **Catalogue de modèles live, dépendant du CLI :** `session/new` annonce les
-  modèles ; aucun catalogue statique de repli. Passez des ids de base comme
-  `gemini-4-hydrogen` / `gemini-4-neon` ; les ids combinés comme
-  `gemini-4-neon-high` sont signalés comme non proposés et retombent sur le
-  défaut.
-- **Pas de streaming temps réel :** le client ACP accumule le tour puis renvoie
-  les chunks ; les métadonnées `usage_update`/`tool_call_update` ne remontent
-  pas et l'usage de tokens rapporté est zéro.
-- **Un processus par tour, prompt lourd :** chaque tour lance `agy acp` et paie
-  un gros prompt de schémas d'outils sérialisé ; le démarrage à froid est plus
-  lent que les tours à chaud.
+- **Pris en charge :** catalogue et sélection de modèles en direct, remontée
+  d'usage, réutilisation des sessions inactives, streaming sur appel direct,
+  pont d'outils Hermes (blocs `<tool_call>` JSON), pont fs lecture/écriture et
+  rendu des événements de délégation asynchrone (les résultats des sous-agents
+  Hermes arrivent au modèle ACP comme événements internes avec un état
+  autoritatif).
+- **Conditionnel :** `ANTIGRAVITY_ACP_MODE` et
+  `ANTIGRAVITY_ACP_THOUGHT_LEVEL` ne s'appliquent que si la session les annonce ;
+  les demandes de permission natives d'`agy` ne passent qu'avec
+  `ANTIGRAVITY_ACP_PERMISSION=allow-once` et une option `allow_once` proposée
+  (défaut : annulé, `allow_always` jamais sélectionné).
+- **Non fourni :** les tours d'agent Hermes gardent les fournisseurs `acp://` en
+  non-streaming (politique du cœur ; un appel direct `stream=True` diffuse bien) ;
+  l'entrée image, `session/load`/`session/resume`, `session/cancel`, la capacité
+  terminal ACP et les slash commands ne sont pas pris en charge.
 
-Voir [Compatibilité](docs/compatibility.md) pour les limites complètes et les
-liens des issues amont, et [Dépannage](docs/troubleshooting.md) pour le
-diagnostic.
+Voir [Compatibilité](docs/compatibility.md) pour la matrice complète et
+[Dépannage](docs/troubleshooting.md) pour le diagnostic.
 
 ## Développement
 

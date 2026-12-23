@@ -3,6 +3,24 @@
 All notable changes to `hermes-antigravity`. Versions follow the tags in
 [GitHub Releases](https://github.com/zeyxx/hermes-antigravity/releases).
 
+## [Unreleased]
+
+### Added
+
+- `capabilities.json` declares what the Hermes ACP bridge supports, what depends on
+  advertised session options or an opt-in, and what it does not provide
+  (`tools/capabilities.py` prints it).
+- `ANTIGRAVITY_ACP_MODE` selects an ACP session mode; `ANTIGRAVITY_ACP_PERMISSION=allow-once`
+  answers native ACP permission requests with the offered `allow_once` option; and
+  `ANTIGRAVITY_ACP_THOUGHT_LEVEL` selects the advertised `thought_level` config value
+  (`low`, `medium`, `high`, `xhigh`).
+- Prompt rendering keeps tool-call arguments, labels Hermes internal events as such, and
+  follows finished background delegations with an authoritative state block.
+
+### Fixed
+
+- Keep the core's live ACP streaming and prompt-result usage reporting in the prompt override.
+
 ## [3.0.2] — 2026-12-20
 
 ### Fixed
