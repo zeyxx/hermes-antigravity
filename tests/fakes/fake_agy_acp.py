@@ -256,11 +256,27 @@ def main() -> int:
                         continue
                     current = str(entry["modelId"])
                     break
+                model_options = []
+                for entry in entries:
+                    if not isinstance(entry, dict) or not entry.get("modelId"):
+                        continue
+                    option: dict = {"value": str(entry["modelId"])}
+                    if isinstance(entry.get("_meta"), dict):
+                        option["_meta"] = entry["_meta"]
+                    model_options.append(option)
                 _send({
                     "jsonrpc": "2.0", "id": message_id,
                     "result": {
                         "sessionId": "fake-session-1",
                         "models": {"currentModelId": current, "availableModels": entries},
+                        "configOptions": [
+                            {"id": "model", "name": "Model", "category": "model", "type": "select",
+                             "currentValue": current, "options": model_options},
+                            {"id": "thought_level", "name": "Thinking Level", "category": "thought_level",
+                             "type": "select", "currentValue": "high",
+                             "options": [{"value": "low"}, {"value": "medium"},
+                                         {"value": "high"}, {"value": "xhigh"}]},
+                        ],
                         "modes": {
                             "currentModeId": "default",
                             "availableModes": [
@@ -272,7 +288,16 @@ def main() -> int:
                         },
                     },
                 })
-        elif method in ("session/set_model", "session/set_config_option", "session/set_mode"):
+        elif method == "session/set_config_option":
+            params = message.get("params") if isinstance(message.get("params"), dict) else {}
+            if params.get("configId") == "thought_level" and params.get("value") not in ("low", "medium", "high", "xhigh"):
+                _send({
+                    "jsonrpc": "2.0", "id": message_id,
+                    "error": {"code": -32602, "message": "invalid thought_level value"},
+                })
+            else:
+                _send({"jsonrpc": "2.0", "id": message_id, "result": {}})
+        elif method in ("session/set_model", "session/set_mode"):
             _send({"jsonrpc": "2.0", "id": message_id, "result": {}})
         elif method == "session/prompt":
             _answer_prompt(message_id, mode)

@@ -68,6 +68,7 @@ Commencer par l'[index de documentation](docs/index.md) : [architecture](docs/ar
 - `ANTIGRAVITY_ACP_COMMAND` — binaire du CLI, défaut `agy`.
 - `ANTIGRAVITY_ACP_ARGS` — suffixe d'argv, défaut `acp` (séparé par espaces).
 - `ANTIGRAVITY_ACP_MODE` — mode de session ACP : `default`, `accept-edits`, `auto` ou `plan` (défaut : mode de l'agent).
+- `ANTIGRAVITY_ACP_THOUGHT_LEVEL` — valeur ACP `thought_level` quand l'agent la propose : `low`, `medium`, `high` ou `xhigh` (défaut : valeur de l'agent).
 - `ANTIGRAVITY_ACP_PERMISSION` — optionnel ; seul `allow-once` répond aux demandes de permission ACP natives en sélectionnant l'option `allow_once` proposée (`allow_always` n'est jamais sélectionné ; défaut : annulation).
 
 Le client ACP du core Hermes résout ces variables ; aucun module du plugin ne

@@ -226,6 +226,7 @@ if ACPClient is not None:
         command_env_vars = ("ANTIGRAVITY_ACP_COMMAND",)
         args_env_var = "ANTIGRAVITY_ACP_ARGS"
         mode_env_var = "ANTIGRAVITY_ACP_MODE"
+        thought_level_env_var = "ANTIGRAVITY_ACP_THOUGHT_LEVEL"
         permission_env_var = "ANTIGRAVITY_ACP_PERMISSION"
         marker_base_url = "acp://antigravity-acp"
         placeholder_model = "acp"
@@ -369,7 +370,7 @@ if ACPClient is not None:
             process_command_env_vars=("ANTIGRAVITY_ACP_COMMAND",),
             process_args_env_var="ANTIGRAVITY_ACP_ARGS",
             env_vars=("ANTIGRAVITY_ACP_COMMAND", "ANTIGRAVITY_ACP_ARGS", "ANTIGRAVITY_ACP_MODE",
-                      "ANTIGRAVITY_ACP_PERMISSION"),
+                      "ANTIGRAVITY_ACP_THOUGHT_LEVEL", "ANTIGRAVITY_ACP_PERMISSION"),
             supports_health_check=False,
             supports_model_listing=False,
             static_models=(),
