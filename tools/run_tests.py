@@ -74,6 +74,7 @@ MODULES = (
     "tests.test_provider_registration",
     "tests.test_release_gate",
     "tests.test_probe_agy_acp",
+    "tests.test_capabilities",
     "tests.test_acp_provider",
     "tests.test_prompt_events",
 )
