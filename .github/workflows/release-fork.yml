@@ -32,6 +32,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install Python test dependencies
+        run: python -m pip install --quiet ruamel.yaml openai httpx
+
       - name: Verify fork release version
         run: python tools/check_release_version.py "${{ github.ref_name }}"
 
@@ -46,9 +49,6 @@ jobs:
           print(f"branch={pair['branch']}")
           print(f"commit={pair['commit']}")
           PY
-
-      - name: Install Hermes core test dependencies
-        run: python -m pip install --quiet ruamel.yaml openai httpx
 
       - name: Fetch paired Hermes core
         run: |
