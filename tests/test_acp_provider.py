@@ -460,6 +460,68 @@ def test_unknown_session_mode_is_ignored_and_the_turn_runs():
     assert not [frame for frame in frames if frame.get("method") == "session/set_mode"]
 
 
+def test_thought_level_env_selects_an_advertised_level():
+    if not _ACP_AVAILABLE:
+        return
+    fake = _FakeAgy(script=[{"op": "chunk", "text": "ok"}, {"op": "result"}])
+    saved = os.environ.get("ANTIGRAVITY_ACP_THOUGHT_LEVEL")
+    os.environ["ANTIGRAVITY_ACP_THOUGHT_LEVEL"] = "xhigh"
+    try:
+        client = fake.client()
+        assert client is not None
+        response = client.chat.completions.create(
+            model="fake-model-a",
+            messages=[{"role": "user", "content": "hi"}],
+            timeout=15,
+        )
+        frames = fake.received_frames()
+    finally:
+        if saved is None:
+            os.environ.pop("ANTIGRAVITY_ACP_THOUGHT_LEVEL", None)
+        else:
+            os.environ["ANTIGRAVITY_ACP_THOUGHT_LEVEL"] = saved
+        fake.stop()
+    assert response.choices[0].message.content == "ok"
+    level_frames = [
+        frame for frame in frames
+        if frame.get("method") == "session/set_config_option"
+        and (frame.get("params") or {}).get("configId") == "thought_level"
+    ]
+    assert [frame["params"]["value"] for frame in level_frames] == ["xhigh"]
+
+
+def test_thought_level_defaults_to_no_request():
+    if not _ACP_AVAILABLE:
+        return
+    fake = _FakeAgy(script=[{"op": "chunk", "text": "ok"}, {"op": "result"}])
+    saved = os.environ.pop("ANTIGRAVITY_ACP_THOUGHT_LEVEL", None)
+    try:
+        client = fake.client()
+        assert client is not None
+        response = client.chat.completions.create(
+            model="fake-model-a",
+            messages=[{"role": "user", "content": "hi"}],
+            timeout=15,
+        )
+        frames = fake.received_frames()
+    finally:
+        if saved is not None:
+            os.environ["ANTIGRAVITY_ACP_THOUGHT_LEVEL"] = saved
+        fake.stop()
+    assert response.choices[0].message.content == "ok"
+    assert not [
+        frame for frame in frames
+        if frame.get("method") == "session/set_config_option"
+        and (frame.get("params") or {}).get("configId") == "thought_level"
+    ]
+
+
+def test_profile_declares_the_thought_level_env_var():
+    if not _ACP_AVAILABLE:
+        return
+    assert "ANTIGRAVITY_ACP_THOUGHT_LEVEL" in tuple(antigravity_acp_profile().env_vars)
+
+
 def test_native_permission_request_is_cancelled_by_default():
     if not _ACP_AVAILABLE:
         return
