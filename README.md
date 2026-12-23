@@ -14,11 +14,12 @@ Hermes talks to the CLI over the Agent Client Protocol (ACP) through the core
 `agent.acp_client` seam. The plugin stores and reads no credential; `agy` owns
 its own sign-in.
 
-> **v3.0.1 — current release (ACP-only).** v3.0.0 removed the previous
+> **v3.0.2 — current release (ACP-only).** v3.0.0 removed the previous
 > direct-OAuth / Cloud Code Assist transport: it presented itself as Google's
 > official client and led to account bans. This plugin no longer implements
 > OAuth, token storage, or a wire client; it only drives the official CLI.
-> v3.0.1 fixes duplicate plugin discovery on directory installs. Running agents
+> v3.0.1 fixes duplicate plugin discovery on directory installs. v3.0.2 exposes
+> live ACP models to `/model` and the Desktop picker. Running agents
 > through `agy` remains subject to Google's Antigravity terms — review them
 > before use.
 
@@ -40,12 +41,12 @@ Start at the [documentation index](docs/index.md): [architecture](docs/architect
 
 ## Install and activate
 
-1. Install the plugin into your Hermes profile (clone tag `v3.0.1` into
+1. Install the plugin into your Hermes profile (clone tag `v3.0.2` into
    `~/.hermes/plugins/model-providers/antigravity`, or use your plugin
    installer). Package artifacts are also published on PyPI as
    `hermes-antigravity`; the directory clone is the standard plugin install.
    ```bash
-   git clone --branch v3.0.1 --depth 1 \
+   git clone --branch v3.0.2 --depth 1 \
      https://github.com/zeyxx/hermes-antigravity.git \
      ~/.hermes/plugins/model-providers/antigravity
    ```
@@ -58,7 +59,7 @@ Start at the [documentation index](docs/index.md): [architecture](docs/architect
 3. `hermes auth add antigravity-acp` only prints how to sign in with `agy`; it
    creates no credential-pool row.
 4. Restart the gateway from a normal shell or service manager, then verify
-   `hermes plugins list --plain` shows one antigravity row at v3.0.1 and a real
+   `hermes plugins list --plain` shows one antigravity row at v3.0.2 and a real
    chat turn succeeds.
 
 ### Environment overrides
@@ -82,7 +83,7 @@ The Hermes core ACP client resolves these variables; plugin modules never read
 
 ## What ACP gives you — and what it does not
 
-Latest live relay measurements (**2026-12-18**, Hermes v1.0.6, plugin v3.0.1,
+Live relay measurements from **2026-12-18** (plugin v3.0.1, Hermes v1.0.6,
 `agy` 1.6.0): warmed text turns were **17.2 s** (Hydrogen) and **24.7 s**
 (Neon); the first Hydrogen text run took **52.0 s** including cold-start
 overhead. Single-sample default-tool turns ranged from **44.5 s** to
@@ -126,7 +127,7 @@ The suite uses only the standard library (no pytest):
 export PYTHONPATH=".:$HOME/.hermes/hermes-agent"
 python3 tools/run_tests.py
 python3 tools/check_acp_only.py
-python3 tools/check_release_version.py v3.0.1
+python3 tools/check_release_version.py v3.0.2
 uvx ruff@0.17.7 check .
 hermes plugins validate --json .
 ```

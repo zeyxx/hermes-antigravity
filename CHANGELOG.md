@@ -3,6 +3,14 @@
 All notable changes to `hermes-antigravity`. Versions follow the tags in
 [GitHub Releases](https://github.com/zeyxx/hermes-antigravity/releases).
 
+## [3.0.2] — 2026-12-20
+
+### Fixed
+
+- Expose live ACP models to `/model` and the Desktop picker by adding
+  `AntigravityACPProfile.fetch_models()` delegating to `discover_models()`;
+  add regression coverage through `provider_model_ids`.
+
 ## [3.0.1] — 2026-12-18
 
 ### Fixed

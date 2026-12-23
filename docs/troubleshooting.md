@@ -4,12 +4,12 @@
 
 Check the installed copy's version and `pyproject.toml`:
 
-- v3.0.1 removes the `[build-system]` table that made Hermes PM install an
+- v3.0.2 removes the `[build-system]` table that made Hermes PM install an
   editable workspace package beside the directory copy. Replace an older
-  installed copy with tag `v3.0.1` (or run your installer update), then check
+  installed copy with tag `v3.0.2` (or run your installer update), then check
   `hermes plugins list --plain`.
-- Expected single row: `enabled git 3.0.1 antigravity` or
-  `enabled user 3.0.1 antigravity` depending on how it was installed.
+- Expected single row: `enabled git 3.0.2 antigravity` or
+  `enabled user 3.0.2 antigravity` depending on how it was installed.
 - If a row from an earlier editable install remains, back up the Hermes
   environment and remove the stale package through the normal package manager
   for that environment; do not edit a running gateway's environment.
