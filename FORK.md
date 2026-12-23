@@ -3,8 +3,9 @@
 `zeyxx/hermes-agent` is the single downstream product fork for the sovereign
 cognitive OS. The product is one logical tree:
 
-- `zeyxx/hermes-agent` — core, CLI, web dashboard (`web/`), desktop app
-  (`apps/desktop`), and future surfaces such as mobile.
+- `zeyxx/hermes-agent` — core, CLI, desktop app (`apps/desktop`, including
+  the Desktop Plugin SDK), legacy web dashboard (`web/`, maintenance only),
+  and future surfaces such as mobile.
 - `zeyxx/hermes-antigravity` — the Hermes plugin artifact. It stays a separate
   repository because Hermes plugin packaging, publication, and catalog entries
   require it; `fork/talaria` is its fork-aligned line, pinned by the core fork.
@@ -28,10 +29,13 @@ Feature branches are **per need**, not per permanent surface. The surfaces live
 in one repository and are separated by their paths (`web/`, `apps/desktop`,
 future `apps/mobile`); no permanent `desktop`, `web`, or `mobile` branches.
 
-Desktop and web changes are made directly in the existing Hermes surfaces
-(`apps/desktop`, `web/`). Any standalone web UI prototype is frozen; its
-requirements are ported incrementally into the fork rather than kept as a
-third application.
+Desktop UI work targets the existing Hermes Desktop surface (`apps/desktop`)
+through the public Desktop Plugin SDK first; the SDK also covers the gateway
+Webapp in a browser. The legacy standalone web dashboard (`hermes dashboard`,
+`web/`) is deprecated upstream: do not add features there; touch it only for
+transitional maintenance with a linked removal condition. Any standalone web UI
+prototype is frozen; its requirements are ported incrementally into the Hermes
+surfaces rather than kept as a third application.
 
 ## Extension rules
 
