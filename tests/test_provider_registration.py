@@ -24,9 +24,14 @@ def _load_repo_package(name: str = "acp_only_probe"):
 
 
 def test_only_the_acp_provider_is_published():
+    from hermes_cli.plugin_sdk.model_publish import publish_profiles
+
     mod = _load_repo_package()
     assert getattr(mod, "antigravity", None) is None, "direct provider must stay removed"
-    profile = mod.build_profile(None)
+    published = []
+    publish_profiles(mod, published.append)
+    assert len(published) == 1
+    profile = published[0]
     assert profile.name == "antigravity-acp"
     assert "agy-acp" in profile.aliases
     assert profile.auth_type == "external_process"
