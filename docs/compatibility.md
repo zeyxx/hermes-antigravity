@@ -1,20 +1,52 @@
-# Compatibility and known limits
+# Compatibility, capabilities and known limits
 
 ## Supported versions
 
 | Component | Requirement / tested values |
 |---|---|
 | Plugin | `hermes-antigravity` v3.0.2 (ACP-only; direct transport removed in v3.0.0) |
-| Hermes Agent | `>= 0.22.6` with the public `agent.acp_client` seam; live measurements on stable **v1.0.6** |
+| Hermes Agent | `>= 0.22.6` with the public `agent.acp_client` seam and `agent.acp_openai_bridge` helpers; what the bridge actually does is listed below; live measurements on stable **v1.0.6** |
 | Python | `>= 3.10` (plugin code); test host ran Python 3.14.9 |
-| Antigravity CLI | official `agy` binary on `PATH` (or `ANTIGRAVITY_ACP_COMMAND`); tested with **1.6.0** and earlier 1.5.x |
-| Sign-in | `agy` owns it; run `agy` interactively once on the host. The plugin never performs login. |
+| Antigravity CLI | official `agy` binary on `PATH` (or `ANTIGRAVITY_ACP_COMMAND`); measured with 1.5.x, 1.6.1 and 1.6.3 — session options are read live and vary by CLI version |
+| Sign-in | `agy` owns it; run `agy login` interactively on the host. The plugin never performs login. |
 
 Hermes checks the manifest's `requires_hermes: ">=0.22.6"`. Older cores do not
-load this plugin. The package metadata is published on PyPI as
-`hermes-antigravity`, but the normal plugin install remains a directory clone
-or the Hermes plugin installer into
-`~/.hermes/plugins/model-providers/antigravity`.
+load this plugin. The normal plugin install remains a directory clone or the
+Hermes plugin installer into `~/.hermes/plugins/model-providers/antigravity`.
+
+## Capability declaration
+
+A working basic turn does not imply parity with another provider. The bridge
+declares what it implements, what depends on session options or an opt-in, and
+what it does not provide in [`capabilities.json`](../capabilities.json)
+(machine-readable: `python3 tools/capabilities.py --json`). Tests keep the
+declaration aligned with the profile's registered environment variables, and
+`tools/probe_agy_acp.py` records what a given `agy` build actually advertises.
+
+| Capability | Status | Notes |
+|---|---|---|
+| `model_catalog` | supported | Live from session/new: configOptions model option (or legacy models); entries flagged _meta.disabled are filtered; no static fallback catalogue. |
+| `model_selection` | supported | session/set_config_option(model) when advertised, else legacy session/set_model; pass base ids only, the level is selected by thought_level. |
+| `usage_reporting` | supported | Prompt-result usage is propagated to completion.usage (prompt/completion/total tokens) and in the final streaming chunk. |
+| `streaming_direct` | supported | chat.completions.create(stream=True) delegates to the Hermes core streamer when available; emits live chunks and usage. |
+| `streaming_agent_turns` | unsupported | Hermes core keeps acp:// providers non-streaming in normal agent turns (agent/turn_api_call.py _should_stream); this plugin cannot opt in. |
+| `session_reuse` | supported | The core keeps up to two idle ACP sessions per client (300 s TTL) and reuses one for the next prompt on that client; concurrency starts another session. |
+| `session_mode` | conditional | `ANTIGRAVITY_ACP_MODE`. Requires the session advertises a mode config option or legacy modes. Only advertised, enabled mode ids are sent; the current id is skipped; unknown or rejected values are logged and ignored; applied after model selection. |
+| `thought_level` | conditional | `ANTIGRAVITY_ACP_THOUGHT_LEVEL`. Requires the session advertises a thought_level config option (low, medium, high, xhigh). Applied after model and mode selection; the current value is not resent and unknown values are logged and ignored. |
+| `permission_requests` | conditional | `ANTIGRAVITY_ACP_PERMISSION`. Requires ANTIGRAVITY_ACP_PERMISSION=allow-once and the request offers allow_once. Default is cancelled; allow_always is never selected; there is no interactive human approval prompt inside the ACP bridge. |
+| `tool_bridge` | supported | Hermes tool schemas and transcript are rendered into prompt text; <tool_call>{...}</tool_call> JSON blocks become OpenAI function calls. Unparseable <tool_call text is kept and warned. |
+| `subagent_delegation_events` | supported | Async delegation completion and failure notices are rendered as Hermes internal events with an authoritative runtime-state block naming delegation ids; the model is told not to claim subagents are still running. |
+| `fs_bridge` | supported | initialize advertises fs.readTextFile and fs.writeTextFile; paths are confined to the session cwd, reads of sensitive files are redacted, approval-gated writes are refused. |
+| `native_agy_tools` | conditional | `ANTIGRAVITY_ACP_PERMISSION`. Requires the session/request_permission request offers allow_once and ANTIGRAVITY_ACP_PERMISSION=allow-once. With default settings a gated native agy action is cancelled; prefer the Hermes tool bridge. |
+| `session_load_resume` | unsupported | The core never sends session/load or session/resume; a turn uses a reused idle session or starts a fresh one. |
+| `session_cancel` | unsupported | The core sends no session/cancel; a timeout tears the child session down. |
+| `terminal_capability` | unsupported | initialize advertises fs only; no terminal ACP capability or terminal/* handlers exist. |
+| `image_input` | unsupported | Prompt rendering keeps text parts only; image and other non-text content is dropped. |
+| `slash_commands` | unsupported | The bridge neither advertises nor handles ACP slash commands. |
+
+`schema`: `hermes-antigravity.capabilities/v1`. Status meanings: **supported**
+= implemented by this plugin/core seam; **conditional** = only when the session
+advertises the option or the operator opts in; **unsupported** = not provided.
 
 ## Model selection
 
@@ -30,24 +62,28 @@ hermes chat --provider antigravity-acp -m gemini-4-hydrogen -q "Hello"
 - Do not combine the level into the id (`gemini-4-hydrogen-high`,
   `gemini-4-neon-high`): `agy` reports the id as not offered and falls back to
   the session default.
+- To choose the level explicitly, set `ANTIGRAVITY_ACP_THOUGHT_LEVEL` to one
+  the session advertises (`low`, `medium`, `high`, `xhigh`; default: agent
+  default). `ANTIGRAVITY_ACP_MODE` selects an advertised session mode
+  (`default`, `accept-edits`, `auto`, `plan`); unknown values are ignored.
 - There is no static fallback catalogue in the plugin; the list comes from
   `session/new`.
 
-## Known limits
+## Remaining constraints
 
-- **No real-time streaming:** Hermes buffers the ACP turn and synthesizes
-  chunks after completion; `usage_update` / `tool_call_update` metadata is not
-  fully propagated and the reported token usage is zero.
-- **Permission wall:** Hermes core v1.0.6 still answers
-  `session/request_permission` with an unconditional `cancelled` outcome in
-  `agent/acp_client.py` (line 566). The default bridged path offers Hermes
-  tools, but a gated **native** `agy` action would fail silently. See Hermes
-  issue #172256 and the measurement notes for tracking.
-- **One process per turn + large prompt:** every turn spawns `agy acp` and pays
-  a large tool-schema prompt. Latency is provider- and model-dependent; the
-  [2026-12-18 measurements](measurements/2026-12-18-hermes-acp-relay-v3.0.1.md)
-  show substantial variance and some `-t web` timeouts/no-reply runs, so do
-  not treat a single sample as a performance guarantee.
+- **Streaming depends on the caller:** direct `stream=True` calls stream live
+  chunks with usage; Hermes's normal agent turn loop deliberately keeps
+  `acp://` providers non-streaming, so a chat turn still arrives as one
+  completion.
+- **Permission requests are opt-in:** by default a native `session/request_permission`
+  is answered `cancelled`. `ANTIGRAVITY_ACP_PERMISSION=allow-once` selects an
+  offered `allow_once` option; `allow_always` is never selected and there is no
+  interactive approval prompt in the bridge.
+- **Native agy tools are not a parity path:** prefer Hermes tools through the
+  text bridge. Gated native actions only work under the opt-in above.
+- **Large prompt / latency:** a turn pays a large serialized tool-schema prompt
+  the first time a session is built; see the dated
+  [measurements](measurements/) and treat single samples as observations, not an SLA.
 - **Display status mismatch in Hermes core:** `hermes plugins show` can report
   `Status: not enabled` for an implicitly active model provider even though
   `plugins list` says `enabled` and a chat turn works. Tracked by Hermes issue

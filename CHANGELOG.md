@@ -7,6 +7,9 @@ All notable changes to `hermes-antigravity`. Versions follow the tags in
 
 ### Added
 
+- `capabilities.json` declares what the Hermes ACP bridge supports, what depends on
+  advertised session options or an opt-in, and what it does not provide
+  (`tools/capabilities.py` prints it).
 - `ANTIGRAVITY_ACP_MODE` selects an ACP session mode; `ANTIGRAVITY_ACP_PERMISSION=allow-once`
   answers native ACP permission requests with the offered `allow_once` option; and
   `ANTIGRAVITY_ACP_THOUGHT_LEVEL` selects the advertised `thought_level` config value
