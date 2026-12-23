@@ -28,6 +28,11 @@ def test_release_version_accepts_matching_tag():
     assert result.returncode == 0, result.stderr
 
 
+def test_release_version_accepts_fork_tag():
+    result = _check("fork-v1.8.0")
+    assert result.returncode == 0, result.stderr
+
+
 def test_release_version_rejects_invalid_tag():
     result = _check("v1.8.0-extra")
     assert result.returncode != 0
@@ -79,3 +84,15 @@ def test_release_gate_requires_nonzero_test_count():
     action = YAML(typ="safe").load((ROOT / ".github/actions/release-gate/action.yml").read_text())
     test_step = next(step for step in action["runs"]["steps"] if step.get("name") == "Run test suite")
     assert 'test "$count" -gt 0' in test_step["run"]
+
+
+def test_fork_release_workflow_gates_on_paired_core():
+    yaml = YAML(typ="safe")
+    workflow = yaml.load((ROOT / ".github" / "workflows" / "release-fork.yml").read_text())
+    assert workflow["on"]["push"]["tags"] == ["fork-v*.*.*"]
+    steps = workflow["jobs"]["release"]["steps"]
+    names = [step.get("name", "") for step in steps]
+    assert names.index("Verify fork release version") < names.index("Run test suite against paired core")
+    assert names.index("Run test suite against paired core") < names.index("Publish GitHub release")
+    fetch = next(step for step in steps if step.get("name") == "Fetch paired Hermes core")
+    assert "steps.paired.outputs.commit" in fetch["run"]

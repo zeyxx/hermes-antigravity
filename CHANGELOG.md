@@ -3,7 +3,21 @@
 All notable changes to `hermes-antigravity`. Versions follow the tags in
 [GitHub Releases](https://github.com/zeyxx/hermes-antigravity/releases).
 
-## [Unreleased]
+## [3.1.0] — 2026-12-23
+
+First tagged release of the TALARIA fork line (`fork/talaria`, tag
+`fork-v3.1.0`). Pairs with `zeyxx/hermes-agent:talaria/dev` @ `3a6e1568faf`
+(upstream `main` `b15b1618534` + six ACP commits); the upstream-aligned
+`main` line remains `v3.0.2`.
+
+- ACP session mode (`ANTIGRAVITY_ACP_MODE`), opt-in native permissions
+  (`ANTIGRAVITY_ACP_PERMISSION=allow-once`) and `thought_level`
+  (`ANTIGRAVITY_ACP_THOUGHT_LEVEL`, low/medium/high/xhigh).
+- Declared capability contract (`capabilities.json`, `tools/capabilities.py`):
+  18 features marked supported / conditional / unsupported, with variant and
+  paired-core metadata; tests guard the declaration against the profile.
+- Non-interactive relay measurements and VM120 qualification (basic, stream,
+  `plan` + `xhigh`, synchronous subagent delegation).
 
 ### Added
 

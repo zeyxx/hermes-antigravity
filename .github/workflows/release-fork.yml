@@ -1,0 +1,95 @@
+name: Fork Release
+
+# Tag-triggered, fail-closed release for the TALARIA fork line (fork-vX.Y.Z).
+# The upstream vX.Y.Z release workflows stay on main. Fork tags do not publish
+# to PyPI: they release the branch paired with zeyxx/hermes-agent:talaria/dev at
+# the commit recorded in capabilities.json.
+#
+# Release procedure (maintainer):
+#   1. land the fork release commit on fork/talaria (version bump, changelog,
+#      updated paired core in capabilities.json)
+#   2. git tag -a fork-vX.Y.Z -m "..." && git push origin fork-vX.Y.Z
+#   3. this workflow checks out the TAG, verifies the tag == both manifests, and
+#      gates the release on the full test suite against the paired fork core.
+
+on:
+  push:
+    tags:
+      - "fork-v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Verify fork release version
+        run: python tools/check_release_version.py "${{ github.ref_name }}"
+
+      - name: Resolve paired core
+        id: paired
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, pathlib
+          doc = json.loads(pathlib.Path("capabilities.json").read_text(encoding="utf-8"))
+          pair = doc["paired_core"]
+          print(f"repository={pair['repository']}")
+          print(f"branch={pair['branch']}")
+          print(f"commit={pair['commit']}")
+          PY
+
+      - name: Install Hermes core test dependencies
+        run: python -m pip install --quiet ruamel.yaml openai httpx
+
+      - name: Fetch paired Hermes core
+        run: |
+          core="$RUNNER_TEMP/hermes-core"
+          git init -q "$core"
+          git -C "$core" remote add origin "https://github.com/${{ steps.paired.outputs.repository }}.git"
+          git -C "$core" fetch -q --depth 1 origin "${{ steps.paired.outputs.commit }}"
+          git -C "$core" checkout -q --detach FETCH_HEAD
+          test "$(git -C "$core" rev-parse HEAD)" = "${{ steps.paired.outputs.commit }}"
+          echo "HERMES_CORE=$core" >> "$GITHUB_ENV"
+
+      - name: Run test suite against paired core
+        run: |
+          count=$(python tools/run_tests.py --collect-only)
+          echo "collected $count tests"
+          test "$count" -gt 0
+          python tools/run_tests.py --min-tests "$count"
+
+      - name: ACP-only boundary check
+        run: python tools/check_acp_only.py
+
+      - name: Lint
+        run: |
+          python -m pip install --quiet ruff
+          ruff check .
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${{ github.ref_name }}"
+          sha=$(git rev-parse HEAD)
+          core_commit="${{ steps.paired.outputs.commit }}"
+          core_branch="${{ steps.paired.outputs.branch }}"
+          gh release create "$tag" \
+            --title "$tag" \
+            --latest=false \
+            --notes "Fork line release (TALARIA variant), paired with zeyxx/hermes-agent:${core_branch} @ ${core_commit}.
+          Pinned commit: $sha
+          Proof (verified by this workflow on the tagged tree before publishing):
+          - test suite against the paired core: all passing (tools/run_tests.py)
+          - ACP-only boundary: no direct transport, no environment secret reads (tools/check_acp_only.py)
+          - lint: ruff check .
+          - version files: plugin.yaml and pyproject.toml both carry ${tag#fork-v}"

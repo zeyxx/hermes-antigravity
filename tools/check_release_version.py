@@ -11,7 +11,7 @@ from ruamel.yaml.error import YAMLError
 
 def check(tag: str, root: Path) -> str:
     number = r"(?:0|[1-9][0-9]*)"
-    match = re.fullmatch(rf"v({number}\.{number}\.{number})", tag)
+    match = re.fullmatch(rf"(?:fork-)?v({number}\.{number}\.{number})", tag)
     if not match:
         raise ValueError(f"Invalid release tag: {tag!r}")
     version = match.group(1)

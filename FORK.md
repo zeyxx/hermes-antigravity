@@ -5,14 +5,14 @@ Two maintained variants of this plugin:
 | Variant | Branch | Core it targets | State |
 |---|---|---|---|
 | Upstream-aligned | `main` | public `NousResearch/hermes-agent` (`>= 0.22.6`, tested against `b15b1618534`) | release line `v3.0.2`; only features that work on a vanilla upstream core |
-| Fork-aligned | `fork/talaria` | `zeyxx/hermes-agent:talaria/dev` @ `3a6e1568faf` (upstream `main` `b15b1618534` + six ACP commits) | TALARIA working line (PR #102 merged here) |
+| Fork-aligned | `fork/talaria` | `zeyxx/hermes-agent:talaria/dev` @ `3a6e1568faf` (upstream `main` `b15b1618534` + six ACP commits) | release line `fork-v3.1.0` (PR #102 merged here) |
 
 `main` stays clean: do not merge fork-only hooks or fork-only feature tests into
 it. An upstream-compatible feature goes to `main` through a PR and must pass its
 tests against vanilla upstream core. Fork-only work goes to `fork/talaria`, paired
 with the core fork line.
 
-## Fork-only increments (`fork/talaria` on top of `main` `v3.0.2`)
+## Fork-only increments (`fork/talaria` release `fork-v3.1.0` on top of `main` `v3.0.2`)
 
 - session mode (`ANTIGRAVITY_ACP_MODE`) via the `mode_env_var` core hook.
 - opt-in native permissions (`ANTIGRAVITY_ACP_PERMISSION=allow-once`) via the
@@ -24,10 +24,11 @@ with the core fork line.
 - `capabilities.json` (this fork variant) and
   `docs/qualification/2026-12-23-vm120.md`.
 
-Tests on VM120: against the paired core `talaria/dev` **62/62**; against vanilla
-upstream `main` `b15b1618534` **58/62**, the four failures being the fork-only
-features above (expected — they are not part of the upstream-aligned `main`
-variant).
+Tests on VM120: release candidate against the paired core `talaria/dev`
+**64/64**; against vanilla upstream `main` `b15b1618534` **60/64**, the four
+failures being the fork-only features above (expected — they are not part of the
+upstream-aligned `main` variant). The pre-release tree `be5f84a` measured
+62/62 and 58/62 before the release-gate tests were added.
 
 ## Paired core line (`zeyxx/hermes-agent:talaria/dev`)
 
@@ -59,11 +60,13 @@ head → `archive/plugin-pr102-8e6b2cf`.
 
 - Keep the core fork `main` equal to upstream `main` (fast-forward only); rebase
   `talaria/dev` on upstream `main` when updating, then re-qualify on VM120
-  (plugin 62/62, core ACP 77).
+  (plugin 64/64, core ACP 77).
 - Rebase `fork/talaria` onto `main` after every `main` release; update the paired
   core SHA here and in `capabilities.json`.
-- Versioning: both variants currently report `3.0.2`. The first fork release must
-  bump `plugin.yaml` and `pyproject.toml` in lockstep, pass the gates, and record
-  the paired core commit. `main` releases stay plain `vX.Y.Z`.
+- Versioning: `main` releases stay plain `vX.Y.Z` (currently `v3.0.2`). Fork
+  releases use `fork-vX.Y.Z` tags (`fork-v3.1.0` current), bump `plugin.yaml`
+  and `pyproject.toml` in lockstep, pass the fork release workflow against the
+  paired core, and never publish to PyPI. Record the paired core commit here and
+  in `capabilities.json`.
 - No fork feature ever enters an upstream PR branch; upstream PRs are extracted
   one issue at a time and tested against vanilla core.

@@ -14,14 +14,20 @@ dialogue avec le CLI via l'Agent Client Protocol (ACP) à travers la couture
 `agent.acp_client` du core. Le plugin ne stocke et ne lit aucun identifiant :
 `agy` gère sa propre connexion.
 
-> **v3.0.2 — version courante (ACP uniquement).** La v3.0.0 a retiré l'ancien
-> transport direct OAuth / Cloud Code Assist : il se présentait comme le client
-> officiel de Google et a conduit à des bannissements de comptes. Ce plugin
-> n'implémente plus OAuth, stockage de jetons ni client réseau ; il pilote
-> uniquement le CLI officiel. La v3.0.1 corrige la découverte en double du
-> plugin sur une installation par répertoire. La v3.0.2 expose les modèles ACP
-> live à `/model` et au sélecteur Desktop. Utiliser un agent via `agy`
-> reste soumis aux conditions Antigravity de Google — à lire avant usage.
+> **Version de la ligne fork `fork-v3.1.0` (ACP uniquement).** Cette variante
+> `fork/talaria` est appairée avec `zeyxx/hermes-agent:talaria/dev` @
+> `3a6e1568faf` (upstream `main` `b15b1618534` + six commits ACP) et ajoute le
+> mode de session, les permissions natives `allow-once` optionnelles,
+> `thought_level`, le rendu des événements internes/usage et le streaming
+> direct. Ces fonctions exigent le cœur fork appairé ; sur un cœur upstream
+> vanilla, quatre tests fork-only échouent par conception (voir
+> [`FORK.md`](FORK.md)). La ligne alignée upstream reste `main` `v3.0.2`. La
+> v3.0.0 a retiré l'ancien transport direct OAuth / Cloud Code Assist : il se
+> présentait comme le client officiel de Google et a conduit à des
+> bannissements de comptes. Ce plugin n'implémente plus OAuth, stockage de
+> jetons ni client réseau ; il pilote uniquement le CLI officiel. Utiliser un
+> agent via `agy` reste soumis aux conditions Antigravity de Google — à lire
+> avant usage.
 
 ## Documentation
 
@@ -42,13 +48,13 @@ Commencer par l'[index de documentation](docs/index.md) : [architecture](docs/ar
 
 ## Installation et activation
 
-1. Installez le plugin dans votre profil Hermes (clonez le tag `v3.0.2` dans
+1. Installez le plugin dans votre profil Hermes (clonez le tag `fork-v3.1.0` dans
    `~/.hermes/plugins/model-providers/antigravity`, ou utilisez votre
    installateur de plugins). Les artefacts de paquet sont aussi publiés sur
    PyPI sous `hermes-antigravity` ; le clone de répertoire reste l'installation
    standard du plugin.
    ```bash
-   git clone --branch v3.0.2 --depth 1 \
+   git clone --branch fork-v3.1.0 --depth 1 \
      https://github.com/zeyxx/hermes-antigravity.git \
      ~/.hermes/plugins/model-providers/antigravity
    ```
@@ -62,7 +68,7 @@ Commencer par l'[index de documentation](docs/index.md) : [architecture](docs/ar
    avec `agy` ; aucune ligne du credential pool n'est créée.
 4. Redémarrez le gateway depuis un shell normal ou le gestionnaire de service,
    puis vérifiez que `hermes plugins list --plain` montre une seule ligne
-   antigravity en v3.0.2 et qu'un tour de chat réel aboutit.
+   antigravity en v3.1.0 et qu'un tour de chat réel aboutit.
 
 ### Surcharges d'environnement
 
