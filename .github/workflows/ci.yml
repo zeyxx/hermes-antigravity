@@ -171,7 +171,7 @@ jobs:
         run: |
           cat > "$RUNNER_TEMP/run_validate.py" <<'EOF'
           import sys
-          sys.argv = ["hermes", "plugins", "validate", ".", "--json"]
+          sys.argv = ["hermes", "plugins", "validate", ".", "--require-sdk", "--json"]
           from hermes_cli.main import main
           raise SystemExit(main())
           EOF
