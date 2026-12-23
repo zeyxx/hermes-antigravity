@@ -255,8 +255,16 @@ if ACPClient is not None:
                     model=model, messages=messages, timeout=timeout, tools=tools,
                     tool_choice=tool_choice, stream=stream, **kwargs)
             prompt_text = render_prompt(messages or [], model=model, tools=tools, tool_choice=tool_choice)
+            timeout_seconds = _acp_timeout(timeout)
+            can_stream = getattr(self, "_can_stream_prompt", None)
+            streamer = getattr(self, "_stream_chat_completion", None)
+            if stream and callable(can_stream) and can_stream() and callable(streamer):
+                return streamer(prompt_text=prompt_text, model=model, timeout_seconds=timeout_seconds)
+            turn_usage = getattr(self, "_turn_usage", None)
+            if turn_usage is not None:
+                turn_usage.value = None
             response_text, reasoning = self._run_prompt(
-                prompt_text, timeout_seconds=_acp_timeout(timeout), model=model)
+                prompt_text, timeout_seconds=timeout_seconds, model=model)
             tool_calls, cleaned_text = extract_tool_calls_from_text(response_text)
             if "<tool_call" in response_text and not tool_calls:
                 logger.warning("%s: response contained <tool_call but no block parsed; kept as plain text.", self.label)
@@ -264,11 +272,14 @@ if ACPClient is not None:
                 content=cleaned_text, tool_calls=tool_calls, reasoning=reasoning or None,
                 reasoning_content=reasoning or None, reasoning_details=None,
             )
+            usage = getattr(turn_usage, "value", None) if turn_usage is not None else None
+            if usage is None:
+                usage = SimpleNamespace(
+                    prompt_tokens=0, completion_tokens=0, total_tokens=0,
+                    prompt_tokens_details=SimpleNamespace(cached_tokens=0))
             completion = SimpleNamespace(
                 choices=[SimpleNamespace(message=message, finish_reason="tool_calls" if tool_calls else "stop")],
-                usage=SimpleNamespace(
-                    prompt_tokens=0, completion_tokens=0, total_tokens=0,
-                    prompt_tokens_details=SimpleNamespace(cached_tokens=0)),
+                usage=usage,
                 model=model or self.placeholder_model,
             )
             return completion_to_stream_chunks(completion) if stream else completion
