@@ -6,11 +6,11 @@ wire client, credential storage, OAuth code, or official-client fingerprint.
 
 ## Layout
 
-- `__init__.py` — registers the public `antigravity-acp` profile on Hermes
-  cores that provide `agent.acp_client`.
-- `acp.py` — `AntigravityACPProfile` + `AntigravityACPClient`, driving the
-  official CLI (`agy acp`). No environment reads; the Hermes core handles
-  command/arg overrides.
+- `__init__.py` — publishes the public `antigravity-acp` profile through the
+  `hermes_sdk` model-provider factory.
+- `acp.py` — `AntigravityACPProfile` on the SDK's built-in ACP client, driving
+  the official CLI (`agy acp`). No direct environment reads; launch overrides
+  declared in `optional_env` are read through the SDK services.
 - `tools/check_acp_only.py` — boundary guard (removed modules absent, no
   `os.environ` reads in root modules, no direct provider registration).
 - `tools/run_tests.py` — stdlib test runner.
@@ -23,7 +23,7 @@ wire client, credential storage, OAuth code, or official-client fingerprint.
 PYTHONPATH=".:$HOME/.hermes/hermes-agent" python3 tools/run_tests.py
 python3 tools/check_acp_only.py
 uvx ruff@0.17.7 check .
-hermes plugins validate --json .
+hermes plugins validate --json --require-sdk .
 ```
 
 - Do not add third-party Python dependencies.

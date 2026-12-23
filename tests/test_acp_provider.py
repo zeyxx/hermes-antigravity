@@ -26,22 +26,41 @@ from providers import get_provider_profile
 
 _FAKE = Path(__file__).resolve().parent / "fakes" / "fake_agy_acp.py"
 
-# The ACP provider only exists when the Hermes core provides `agent.acp_client` and its
-# dependencies (e.g. `openai`). On a core that lacks either, the provider stays unregistered
-# (by design) and the tests that need it return early; the guard test still runs.
-_ACP_AVAILABLE = _acp.ACPClient is not None
+_ACP_AVAILABLE = hasattr(_acp, "antigravity_acp_profile")
+
+
+class _FakeSecrets:
+    @staticmethod
+    def get(name: str) -> str | None:
+        value = os.environ.get(name)
+        return value or None
+
+
+class _FakeModelServices:
+    """Just enough of ``ModelServices`` for the profile's declared-env launch lookup."""
+
+    secrets = _FakeSecrets()
+
+
 if _ACP_AVAILABLE:
-    from acp import ACP_SIGNIN_HINT, AntigravityACPClient, antigravity_acp_profile
+    from acp import ACP_SIGNIN_HINT, antigravity_acp_profile
     from providers import register_provider
+
+    def _profile_with_fake_env():
+        """Profile for in-process tests whose fake CLI reads FAKE_AGY_* variables."""
+        profile = antigravity_acp_profile()
+        profile.services = _FakeModelServices()
+        profile._acp_env = lambda _keep: dict(os.environ)
+        return profile
 
     # Register the profile for the whole module run: the secret-env test needs the profile
     # to be in the live registry, and the auth test reads its auth_handler through the core
     # mirror.
-    register_provider(antigravity_acp_profile())
+    register_provider(_profile_with_fake_env())
 else:
     ACP_SIGNIN_HINT = ""
-    AntigravityACPClient = None
     antigravity_acp_profile = None
+    _profile_with_fake_env = None
 
 
 def _fake_args_value() -> str:
@@ -96,8 +115,22 @@ class _FakeAgy:
     def args(self) -> list[str]:
         return [str(_FAKE), "acp"]
 
-    def client(self, **kwargs) -> AntigravityACPClient:
-        return AntigravityACPClient(acp_command=self.command, acp_args=self.args, **kwargs)
+    def client(self, **kwargs):
+        profile = antigravity_acp_profile()
+        client = profile.create_client(
+            acp_command=self.command, acp_args=self.args, **kwargs
+        )
+        base_env = client._process_env
+
+        def process_env():
+            env = base_env()
+            env.update({key: os.environ[key] for key in self._ENV_KEYS if key in os.environ})
+            return env
+
+        # The SDK's default child env is a safe allowlist; expose only this fixture's
+        # behavior variables without bypassing the profile's allowlist for anything else.
+        client._process_env = process_env
+        return client
 
     def stop(self) -> None:
         for key, value in self._saved.items():
@@ -163,23 +196,21 @@ def _load_repo_package(name: str):
 
 
 # ── Task 3: guarded registration ──────────────────────────────────────
-def test_no_provider_registers_when_core_lacks_acp_client():
-    """On a core without ``agent.acp_client`` the package registers nothing."""
-    saved = sys.modules.get("agent.acp_client", "absent")
-    sys.modules["agent.acp_client"] = None  # type: ignore[assignment]  # import raises ImportError
-    try:
-        mod = _load_repo_package("acp_guard_probe")
-    finally:
-        if saved == "absent":
-            sys.modules.pop("agent.acp_client", None)
-        else:
-            sys.modules["agent.acp_client"] = saved
-    assert getattr(mod, "antigravity", None) is None, "direct provider must be gone"
-    assert getattr(mod, "antigravity_acp", None) is None, "ACP provider must not register on old cores"
+def test_plugin_exports_sdk_declaration_without_legacy_register():
+    """The package publishes through the public Python SDK, not a legacy ``register(ctx)``."""
+    from hermes_cli.plugin_sdk.model_publish import publish_profiles
+
+    mod = _load_repo_package("sdk_declaration_probe")
+    assert getattr(mod, "register", None) is None
+    published = []
+    publish_profiles(mod, published.append)
+    assert [profile.name for profile in published] == ["antigravity-acp"]
+    assert published[0].aliases == ("agy-acp",)
+    assert published[0].services is not None
 
 
 def test_acp_provider_id_resolves_after_normal_registration():
-    assert _ACP_AVAILABLE, "Hermes core test environment must provide agent.acp_client"
+    assert _ACP_AVAILABLE, "Hermes core test environment must provide hermes_sdk"
     acp_profile = get_provider_profile("antigravity-acp")
     assert acp_profile is not None
     assert acp_profile.name == "antigravity-acp"
@@ -191,9 +222,11 @@ def test_create_client_accepts_client_kwargs():
     if not _ACP_AVAILABLE:
         return
     client = antigravity_acp_profile().create_client(acp_command="/opt/fake/agy", acp_args=["acp"])
-    assert isinstance(client, AntigravityACPClient)
+    assert client is not None
     assert client._acp_command == "/opt/fake/agy"
     assert client._acp_args == ["acp"]
+    assert client.label == "Antigravity ACP"
+    assert client.base_url == "acp://antigravity-acp"
 
 
 # ── Task 4: model catalogue through discover_models ───────────────────
@@ -205,7 +238,7 @@ def test_discover_models_returns_acp_ids_without_placeholder():
         {"modelId": "claude-opus-5-5-disabled", "_meta": {"disabled": True}},
     ])
     try:
-        rows = antigravity_acp_profile().discover_models()
+        rows = _profile_with_fake_env().discover_models()
     finally:
         fake.stop()
     assert [row["id"] for row in rows] == ["gemini-3.8-flash-tiered"]
@@ -220,7 +253,7 @@ def test_fetch_models_returns_acp_ids_for_picker():
         {"modelId": "claude-opus-5-5-disabled", "_meta": {"disabled": True}},
     ])
     try:
-        assert antigravity_acp_profile().fetch_models() == ["gemini-3.8-flash-tiered"]
+        assert _profile_with_fake_env().fetch_models() == ["gemini-3.8-flash-tiered"]
     finally:
         fake.stop()
 
@@ -416,7 +449,7 @@ def test_agy_child_env_excludes_plugin_secrets():
         fake.stop()
     assert env, "child env was not recorded"
     assert "ANTIGRAVITY_CLIENT_SECRET" not in env
-    assert env.get("ANTIGRAVITY_ACP_PROBE") == "1"
+    assert "ANTIGRAVITY_ACP_PROBE" not in env, "undeclared env leaked into the ACP child"
 
 
 def test_auth_add_antigravity_acp_explains_signin_without_pool_row():
@@ -444,7 +477,7 @@ def test_setup_status_reports_missing_command():
     saved = os.environ.get("ANTIGRAVITY_ACP_COMMAND")
     os.environ["ANTIGRAVITY_ACP_COMMAND"] = "/nonexistent/agy-xyz"
     try:
-        status = antigravity_acp_profile().setup_status()
+        status = _profile_with_fake_env().setup_status()
     finally:
         if saved is None:
             os.environ.pop("ANTIGRAVITY_ACP_COMMAND", None)
@@ -460,7 +493,7 @@ def test_setup_status_reports_signed_in_cli():
         return
     fake = _FakeAgy(script=[{"op": "result"}])
     try:
-        status = antigravity_acp_profile().setup_status()
+        status = _profile_with_fake_env().setup_status()
     finally:
         fake.stop()
     assert status["available"] is True
@@ -471,6 +504,6 @@ def test_setup_status_reports_signed_in_cli():
 def test_early_exit_error_maps_signed_out_stderr():
     if not _ACP_AVAILABLE:
         return
-    client = AntigravityACPClient(acp_command="agy", acp_args=["acp"])
+    client = antigravity_acp_profile().create_client(acp_command="agy", acp_args=["acp"])
     assert ACP_SIGNIN_HINT in (client.early_exit_error("Error: not logged in") or "")
     assert client.early_exit_error("segfault: core dumped") is None

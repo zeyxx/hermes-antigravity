@@ -22,6 +22,9 @@ Cloud Code Assist transport.
 ## Current status
 
 - **Release:** v3.0.2 (GitHub + PyPI).
+- **Unreleased SDK migration (after v3.0.2):** declares the profile through the
+  public `hermes_sdk` Python SDK; requires a Hermes build that ships `hermes_sdk`
+  (latest release v1.0.8 does not include it yet).
 - **Provider:** `antigravity-acp` (alias `agy-acp`), ACP-only.
 - **Credential owner:** `agy`; the plugin never reads or stores credentials.
 - **Known upstream display issue:** `hermes plugins show` can print

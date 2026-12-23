@@ -5,16 +5,18 @@
 | Component | Requirement / tested values |
 |---|---|
 | Plugin | `hermes-antigravity` v3.0.2 (ACP-only; direct transport removed in v3.0.0) |
-| Hermes Agent | `>= 0.22.6` with the public `agent.acp_client` seam; live measurements on stable **v1.0.6** |
+| Hermes Agent | A release that ships the public `hermes_sdk` Python SDK; verified against upstream `main` (latest v1.0.8 does not include it yet) |
 | Python | `>= 3.10` (plugin code); test host ran Python 3.14.9 |
 | Antigravity CLI | official `agy` binary on `PATH` (or `ANTIGRAVITY_ACP_COMMAND`); tested with **1.6.0** and earlier 1.5.x |
 | Sign-in | `agy` owns it; run `agy` interactively once on the host. The plugin never performs login. |
 
-Hermes checks the manifest's `requires_hermes: ">=0.22.6"`. Older cores do not
-load this plugin. The package metadata is published on PyPI as
-`hermes-antigravity`, but the normal plugin install remains a directory clone
-or the Hermes plugin installer into
-`~/.hermes/plugins/model-providers/antigravity`.
+The unreleased SDK migration imports `hermes_sdk` at package load; no published
+Hermes release ships it yet (latest v1.0.8 does not). The manifest's
+`requires_hermes: ">=0.22.6"` floor remains to be raised when a Hermes release
+with `hermes_sdk` exists; do not publish or install this migration on v1.0.8.
+The package metadata is published on PyPI as `hermes-antigravity`, but the
+normal plugin install remains a directory clone or the Hermes plugin installer
+into `~/.hermes/plugins/model-providers/antigravity`.
 
 ## Model selection
 

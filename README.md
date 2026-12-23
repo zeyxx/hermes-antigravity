@@ -10,9 +10,9 @@
 
 This plugin exposes Google Antigravity through the **official Antigravity CLI**
 (`agy acp`) as the Hermes model provider `antigravity-acp` (alias `agy-acp`).
-Hermes talks to the CLI over the Agent Client Protocol (ACP) through the core
-`agent.acp_client` seam. The plugin stores and reads no credential; `agy` owns
-its own sign-in.
+Hermes talks to the CLI over the Agent Client Protocol (ACP) through the public
+Hermes Python SDK's built-in ACP client (`hermes_sdk`). The plugin stores and
+reads no credential; `agy` owns its own sign-in.
 
 > **v3.0.2 — current release (ACP-only).** v3.0.0 removed the previous
 > direct-OAuth / Cloud Code Assist transport: it presented itself as Google's
@@ -22,6 +22,11 @@ its own sign-in.
 > live ACP models to `/model` and the Desktop picker. Running agents
 > through `agy` remains subject to Google's Antigravity terms — review them
 > before use.
+>
+> **Unreleased SDK migration (after v3.0.2):** the branch now declares the
+> profile through `hermes_sdk`. It needs a Hermes build that ships `hermes_sdk`
+> (upstream `main` verified; the latest release v1.0.8 does not include it yet)
+> and must not be installed on v1.0.8.
 
 ## Documentation
 
@@ -32,8 +37,8 @@ Start at the [documentation index](docs/index.md): [architecture](docs/architect
 
 ## Requirements
 
-- Hermes Agent with `agent.acp_client` (**>= v0.22.6**; live measurements on
-  stable v1.0.6).
+- Hermes Agent shipping the public `hermes_sdk` Python SDK (upstream `main`
+  verified; latest release v1.0.8 does not include it yet).
 - The official Antigravity CLI (`agy`) installed and signed in on this host.
   Run `agy` in a terminal to sign in; the plugin never performs that login.
 - Python >= 3.10 for plugin packaging/tests. No third-party Python runtime
@@ -67,8 +72,10 @@ Start at the [documentation index](docs/index.md): [architecture](docs/architect
 - `ANTIGRAVITY_ACP_COMMAND` — CLI binary, default `agy`.
 - `ANTIGRAVITY_ACP_ARGS` — argv suffix, default `acp` (whitespace-separated).
 
-The Hermes core ACP client resolves these variables; plugin modules never read
-`os.environ` directly.
+The Hermes host resolves these variables at chat launch; the profile's own
+discovery/setup reads them through the SDK's profile-scoped secret reader
+(declared under `optional_env`). Plugin modules never read `os.environ`
+directly.
 
 ## Security boundary
 
@@ -76,10 +83,12 @@ The Hermes core ACP client resolves these variables; plugin modules never read
 - No direct HTTP/TLS client, OAuth flow, QR login, account registry, or token
   pool writes are shipped.
 - No plugin module reads `os.environ`; the only legacy variable names retained
-  are a child-environment scrub list so old `ANTIGRAVITY_CLIENT_ID` /
-  `ANTIGRAVITY_CLIENT_SECRET` exports are not inherited by `agy`.
-- The plugin only registers the public `ProviderProfile` for `antigravity-acp`;
-  it does not modify Hermes core or present itself as a vendor client.
+  are profile `secret_env_vars` used by the SDK child-environment policy so old
+  `ANTIGRAVITY_CLIENT_ID` / `ANTIGRAVITY_CLIENT_SECRET` exports are not
+  inherited by `agy`.
+- The plugin publishes only the public `ProviderProfile` for `antigravity-acp`
+  through `hermes_sdk`; it does not modify Hermes core or present itself as a
+  vendor client.
 
 ## What ACP gives you — and what it does not
 
@@ -129,7 +138,7 @@ python3 tools/run_tests.py
 python3 tools/check_acp_only.py
 python3 tools/check_release_version.py v3.0.2
 uvx ruff@0.17.7 check .
-hermes plugins validate --json .
+hermes plugins validate --json --require-sdk .
 ```
 
 `tools/check_acp_only.py` guards the boundary: removed direct modules must

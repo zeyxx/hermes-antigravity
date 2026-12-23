@@ -150,7 +150,6 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     _ensure_paths()
-    importlib.import_module("providers")  # establish the provider registry first
 
     if args.collect_only:
         total, broken = collect()
