@@ -176,10 +176,10 @@ def _answer_prompt(message_id: object, mode: str) -> None:
             elif op == "hang":
                 time.sleep(3600)
             elif op == "result":
-                _send({
-                    "jsonrpc": "2.0", "id": message_id,
-                    "result": {"stopReason": step.get("stopReason") or "end_turn"},
-                })
+                result: dict = {"stopReason": step.get("stopReason") or "end_turn"}
+                if isinstance(step.get("usage"), dict):
+                    result["usage"] = step["usage"]
+                _send({"jsonrpc": "2.0", "id": message_id, "result": result})
                 return
         _send({"jsonrpc": "2.0", "id": message_id, "result": {"stopReason": "end_turn"}})
         return

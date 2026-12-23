@@ -597,3 +597,44 @@ def test_early_exit_error_maps_signed_out_stderr():
     client = AntigravityACPClient(acp_command="agy", acp_args=["acp"])
     assert ACP_SIGNIN_HINT in (client.early_exit_error("Error: not logged in") or "")
     assert client.early_exit_error("segfault: core dumped") is None
+
+
+def test_usage_from_prompt_result_reaches_the_completion():
+    if not _ACP_AVAILABLE:
+        return
+    usage = {"inputTokens": 120, "outputTokens": 30, "totalTokens": 150, "cachedReadTokens": 5}
+    fake = _FakeAgy(script=[{"op": "chunk", "text": "ok"}, {"op": "result", "usage": usage}])
+    try:
+        response = fake.client().chat.completions.create(
+            model="fake-model-a", messages=[{"role": "user", "content": "hi"}], timeout=15)
+    finally:
+        fake.stop()
+    assert response.usage.prompt_tokens == 120
+    assert response.usage.completion_tokens == 30
+    assert response.usage.total_tokens == 150
+    assert response.usage.prompt_tokens_details.cached_tokens == 5
+
+
+def test_stream_uses_core_streaming_and_usage_when_available():
+    if not _ACP_AVAILABLE:
+        return
+    usage = {"inputTokens": 10, "outputTokens": 4, "totalTokens": 14}
+    fake = _FakeAgy(script=[
+        {"op": "chunk", "text": "bon"},
+        {"op": "chunk", "text": "jour"},
+        {"op": "result", "usage": usage},
+    ])
+    try:
+        client = fake.client()
+        if not (callable(getattr(client, "_stream_chat_completion", None))
+                and callable(getattr(client, "_can_stream_prompt", None))):
+            return
+        chunks = list(client.chat.completions.create(
+            model="fake-model-a", messages=[{"role": "user", "content": "hi"}],
+            timeout=15, stream=True))
+    finally:
+        fake.stop()
+    text = "".join((chunk.choices[0].delta.content or "") for chunk in chunks if chunk.choices)
+    assert text == "bonjour"
+    usage_chunks = [chunk.usage for chunk in chunks if getattr(chunk, "usage", None)]
+    assert usage_chunks and usage_chunks[-1].total_tokens == 14
