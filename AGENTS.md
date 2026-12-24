@@ -20,7 +20,7 @@ upstream_dependencies:
     pin_rule: "fork/talaria (fork-v3.1.0) pairs with talaria/dev; cite exact core SHA and never publish fork-vX.Y.Z tags to PyPI."
 verification:
   fast: "python3 tools/check_acp_only.py && python3 tools/run_tests.py"
-  full: "PYTHONPATH='.:$HOME/.hermes/hermes-agent' python3 tools/run_tests.py && python3 tools/check_acp_only.py && uvx ruff@0.17.7 check . && hermes plugins validate --json ."
+  full: "PYTHONPATH='.:$HOME/.hermes/hermes-agent' python3 tools/run_tests.py && python3 tools/check_acp_only.py && uvx ruff@0.17.7 check . && hermes plugins validate --json --require-sdk ."
   build_host: "local (unit/boundary checks) + VM120 (G0-G4 fork qualification)"
 governance:
   risk_tiers: ["R0", "R1", "R2"]
@@ -42,7 +42,7 @@ Two permanent plugin lines are maintained — never cross-contaminate them:
 
 | Variant | Branch | Core target | Release line | PyPI |
 | --- | --- | --- | --- | --- |
-| Upstream-aligned | `main` | Vanilla `NousResearch/hermes-agent` (`>= 0.22.6`) | `vX.Y.Z` (e.g. `v3.0.2`) | Allowed (maintainer release) |
+| Upstream-aligned | `main` | Vanilla `NousResearch/hermes-agent` (`>= 1.1.0`) | `vX.Y.Z` (e.g. `v3.0.2`) | Allowed (maintainer release) |
 | Fork-aligned | `fork/talaria` | `zeyxx/hermes-agent:talaria/dev` | `fork-vX.Y.Z` (e.g. `fork-v3.1.0`) | **Never** (Git tags only) |
 
 - Keep `main` clean: upstream-compatible changes only, tested against vanilla upstream core.
@@ -51,10 +51,11 @@ Two permanent plugin lines are maintained — never cross-contaminate them:
 
 ## Layout
 
-- `__init__.py` — registers the public `antigravity-acp` profile on Hermes
-  cores that provide `agent.acp_client`.
-- `acp.py` — `AntigravityACPProfile` + `AntigravityACPClient`, driving the
-  official CLI (`agy acp`).
+- `__init__.py` — publishes the public `antigravity-acp` profile through the
+  `hermes_sdk` model-provider factory.
+- `acp.py` — `AntigravityACPProfile` on the SDK's built-in ACP client, driving
+  the official CLI (`agy acp`). No direct environment reads; launch overrides
+  declared in `optional_env` are read through the SDK services.
 - `tools/check_acp_only.py` — boundary guard (removed modules absent, no
   `os.environ` reads in root modules, no direct provider registration).
 - `tools/run_tests.py` — stdlib test runner.
@@ -64,6 +65,9 @@ Two permanent plugin lines are maintained — never cross-contaminate them:
 ## Environment Variables (`ANTIGRAVITY_ACP_*`) Clarification
 
 - **Plugin code (`__init__.py`, `acp.py`) NEVER reads `os.environ` directly** (enforced by `tools/check_acp_only.py`).
+- On `main` (SDK line), `ANTIGRAVITY_ACP_COMMAND` and `ANTIGRAVITY_ACP_ARGS`
+  are declared in `plugin.yaml` `optional_env` and read through `hermes_sdk`
+  services, never via `os.environ`.
 - On `fork/talaria`, runtime settings (`ANTIGRAVITY_ACP_MODE`, `ANTIGRAVITY_ACP_PERMISSION`, `ANTIGRAVITY_ACP_THOUGHT_LEVEL`) are declared as hook names (`mode_env_var`, `permission_env_var`, `thought_level_env_var`) and read **by the paired Hermes core**, never via `os.environ` inside plugin modules. Do not break these core hooks or bypass `check_acp_only.py`.
 
 ## Gates
@@ -72,7 +76,7 @@ Two permanent plugin lines are maintained — never cross-contaminate them:
 PYTHONPATH=".:$HOME/.hermes/hermes-agent" python3 tools/run_tests.py
 python3 tools/check_acp_only.py
 uvx ruff@0.17.7 check .
-hermes plugins validate --json .
+hermes plugins validate --json --require-sdk .
 ```
 
 - Do not add third-party Python dependencies.

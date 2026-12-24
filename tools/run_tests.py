@@ -6,12 +6,12 @@
 
 Why not pytest
 --------------
-This plugin is a Hermes model-provider module: its modules import `providers`,
-which only exists inside a Hermes install. pytest collects fixtures this
-project does not define and cannot run these modules standalone, so the suite is
-executed by importing the test modules and calling each test function. That is
-also why a pytest segfault on the maintainer's host went unnoticed as a CI-shaped
-problem — there was no CI.
+This plugin is a Hermes model-provider module: its runtime modules import
+`hermes_sdk`, which only exists inside a Hermes install. pytest collects
+fixtures this project does not define and cannot run these modules standalone,
+so the suite is executed by importing the test modules and calling each test
+function. That is also why a pytest segfault on the maintainer's host went
+unnoticed as a CI-shaped problem — there was no CI.
 
 Why --min-tests
 ---------------
@@ -150,7 +150,6 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     _ensure_paths()
-    importlib.import_module("providers")  # establish the provider registry first
 
     if args.collect_only:
         total, broken = collect()
