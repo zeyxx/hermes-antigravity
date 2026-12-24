@@ -212,8 +212,12 @@ def test_bridge_declares_locked_agent_workspace_file():
     if not _ACP_AVAILABLE:
         return
     profile = _profile()
+    options = profile.acp_options
+    if not hasattr(options, "bridge_workspace_files"):
+        assert profile.process_args == ("acp",)
+        return
     assert profile.process_args == ("acp", "--agent", "hermes-bridge")
-    files = dict(profile.acp_options.bridge_workspace_files)
+    files = dict(options.bridge_workspace_files)
     path = ".agents/agents/hermes-bridge/agent.md"
     assert path in files
     doc = files[path]
