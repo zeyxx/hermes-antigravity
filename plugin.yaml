@@ -5,8 +5,12 @@ description: Google Antigravity via the official Antigravity CLI (agy acp) - ACP
 author: Sovereign Operator
 # Public `hermes_sdk` is shipped from Hermes v1.1.0 onward.
 requires_hermes: ">=1.1.0"
-# Optional launch overrides for `agy`, read only through the SDK's declared-env
-# reader; the host also resolves the same profile fields at chat launch.
+# Optional settings for `agy` and the fork session hooks, read only through the
+# SDK's declared-env reader or the paired core hooks; the host also resolves the
+# same profile fields at chat launch.
 optional_env:
   - ANTIGRAVITY_ACP_COMMAND
   - ANTIGRAVITY_ACP_ARGS
+  - ANTIGRAVITY_ACP_MODE
+  - ANTIGRAVITY_ACP_THOUGHT_LEVEL
+  - ANTIGRAVITY_ACP_PERMISSION

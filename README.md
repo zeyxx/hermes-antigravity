@@ -14,31 +14,29 @@ Hermes talks to the CLI over the Agent Client Protocol (ACP) through the public
 Hermes Python SDK's built-in ACP client (`hermes_sdk`). The plugin stores and
 reads no credential; `agy` owns its own sign-in.
 
-> **v3.0.2 — current release (ACP-only).** v3.0.0 removed the previous
-> direct-OAuth / Cloud Code Assist transport: it presented itself as Google's
-> official client and led to account bans. This plugin no longer implements
-> OAuth, token storage, or a wire client; it only drives the official CLI.
-> v3.0.1 fixes duplicate plugin discovery on directory installs. v3.0.2 exposes
-> live ACP models to `/model` and the Desktop picker. Running agents
-> through `agy` remains subject to Google's Antigravity terms — review them
-> before use.
->
-> **Unreleased SDK migration (after v3.0.2):** the branch declares the
-> profile through `hermes_sdk`. Hermes `v1.1.0` is the first stable release
-> shipping the SDK; this branch requires `>= 1.1.0` and must not be installed
-> on older releases such as v1.0.8.
+> **Fork line (`fork/talaria`, unreleased SDK migration + MCP bridge).** This
+> variant pairs with `zeyxx/hermes-agent:talaria/dev` @ `def31d7bcbd0` (upstream
+> `v1.1.0` + six fork ACP commits + core MCP bridge). It keeps the fork hooks:
+> `ANTIGRAVITY_ACP_MODE`, `ANTIGRAVITY_ACP_THOUGHT_LEVEL`,
+> `ANTIGRAVITY_ACP_PERMISSION`, event-aware prompt rendering, and the core
+> Parked-MCP bridge when the core exposes it. The tagged `fork-v3.1.0` release
+> predates the SDK migration; the upstream-aligned line is `main`. v3.0.0
+> removed the previous direct-OAuth / Cloud Code Assist transport: it presented
+> itself as Google's official client and led to account bans. Running agents
+> through `agy` remains subject to Google's Antigravity terms.
 
 ## Documentation
 
 Start at the [documentation index](docs/index.md): [architecture](docs/architecture.md),
 [compatibility](docs/compatibility.md), [migration v2 → v3](docs/migration-v2-to-v3.md),
-[troubleshooting](docs/troubleshooting.md), [changelog](CHANGELOG.md), and
-[live measurements](docs/measurements/2026-12-18-hermes-acp-relay-v3.0.1.md).
+[troubleshooting](docs/troubleshooting.md), [changelog](CHANGELOG.md),
+[`FORK.md`](FORK.md), and [live measurements](docs/measurements/2026-12-18-hermes-acp-relay-v3.0.1.md).
 
 ## Requirements
 
 - Hermes Agent `>= 1.1.0`, the first stable release shipping the public
-  `hermes_sdk` Python SDK (verified against v1.1.0).
+  `hermes_sdk` Python SDK (verified against v1.1.0). The fork line pairs with
+  `talaria/dev` @ `def31d7bcbd0` for the fork-only hooks and MCP bridge.
 - The official Antigravity CLI (`agy`) installed and signed in on this host.
   Run `agy` in a terminal to sign in; the plugin never performs that login.
 - Python >= 3.10 for plugin packaging/tests. No third-party Python runtime
@@ -46,12 +44,11 @@ Start at the [documentation index](docs/index.md): [architecture](docs/architect
 
 ## Install and activate
 
-1. Install the plugin into your Hermes profile (clone tag `v3.0.2` into
-   `~/.hermes/plugins/model-providers/antigravity`, or use your plugin
-   installer). Package artifacts are also published on PyPI as
-   `hermes-antigravity`; the directory clone is the standard plugin install.
+1. Install the plugin into your Hermes profile. Until the next fork tag is
+   published, clone the `fork/talaria` branch into
+   `~/.hermes/plugins/model-providers/antigravity`, or use your plugin installer:
    ```bash
-   git clone --branch v3.0.2 --depth 1 \
+   git clone --branch fork/talaria --depth 1 \
      https://github.com/zeyxx/hermes-antigravity.git \
      ~/.hermes/plugins/model-providers/antigravity
    ```
@@ -64,18 +61,25 @@ Start at the [documentation index](docs/index.md): [architecture](docs/architect
 3. `hermes auth add antigravity-acp` only prints how to sign in with `agy`; it
    creates no credential-pool row.
 4. Restart the gateway from a normal shell or service manager, then verify
-   `hermes plugins list --plain` shows one antigravity row at v3.0.2 and a real
-   chat turn succeeds.
+   `hermes plugins list --plain` shows one antigravity row and a real chat turn
+   succeeds.
 
 ### Environment overrides
 
 - `ANTIGRAVITY_ACP_COMMAND` — CLI binary, default `agy`.
 - `ANTIGRAVITY_ACP_ARGS` — argv suffix, default `acp` (whitespace-separated).
+- `ANTIGRAVITY_ACP_MODE` — ACP session mode when the session advertises it:
+  `default`, `accept-edits`, `auto` or `plan` (default: agent default).
+- `ANTIGRAVITY_ACP_THOUGHT_LEVEL` — ACP `thought_level` value when the session
+  advertises it: `low`, `medium`, `high` or `xhigh` (default: agent default).
+- `ANTIGRAVITY_ACP_PERMISSION` — opt-in native permissions: only `allow-once`
+  selects an offered `allow_once` option outside the MCP bridge (`allow_always`
+  is never selected; default cancels; bridge sessions answer only verified
+  Hermes MCP calls).
 
-The Hermes host resolves these variables at chat launch; the profile's own
-discovery/setup reads them through the SDK's profile-scoped secret reader
-(declared under `optional_env`). Plugin modules never read `os.environ`
-directly.
+The Hermes host resolves command/args through the SDK's profile-scoped reader
+(declared under `optional_env`); the fork session hooks are read by the paired
+core ACP client. Plugin modules never read `os.environ` directly.
 
 ## Security boundary
 
@@ -92,41 +96,31 @@ directly.
 
 ## What ACP gives you — and what it does not
 
-Live relay measurements from **2026-12-18** (plugin v3.0.1, Hermes v1.0.6,
-`agy` 1.6.0): warmed text turns were **17.2 s** (Hydrogen) and **24.7 s**
-(Neon); the first Hydrogen text run took **52.0 s** including cold-start
-overhead. Single-sample default-tool turns ranged from **44.5 s** to
-**160.3 s** for edit/shell, with material provider-side variance; restricted
-`-t web` runs returned no reply, timed out, or refused. Treat those as
-observations, not an SLA. Details and commands:
-[`docs/measurements/2026-12-18-hermes-acp-relay-v3.0.1.md`](docs/measurements/2026-12-18-hermes-acp-relay-v3.0.1.md);
-earlier baseline: [`2026-12-17`](docs/measurements/2026-12-17-hermes-acp-relay.md).
+The bridge declares its feature set explicitly in
+[`capabilities.json`](capabilities.json) — print it with
+`python3 tools/capabilities.py`. Summary for this fork line:
 
-- **Hermes tools are bridged as text:** the core serializes the conversation
-  and Hermes tool schemas into the prompt (`agent/acp_openai_bridge.py`) and
-  parses `<tool_call>` blocks back into OpenAI `tool_calls`. Live turns used
-  Hermes `write_file` and `terminal` through the ACP provider with files
-  verified on disk. `agy` keeps its own agent loop and tools; when the
-  matching Hermes tool is not exposed, it may try its native tools.
-- **Native tools can still hit the permission wall:** `agy` may emit
-  `session/request_permission` for its own gated edit/shell actions, and Hermes
-  core v1.0.6 answers `cancelled` unconditionally
-  (`agent/acp_client.py:566`) with no operator prompt. The bridged path worked
-  in the latest runs; a gated native action would fail silently. Do not rely on
-  `-t web` as a native write fallback.
-- **Model list is live and CLI-dependent:** `session/new` advertises the
-  models; there is no static fallback catalogue. Pass base ids such as
-  `gemini-4-hydrogen` / `gemini-4-neon`; combined ids like
-  `gemini-4-neon-high` are reported as not offered and fall back.
-- **No real-time streaming:** the ACP client buffers a turn and returns chunks
-  after completion; `usage_update`/`tool_call_update` metadata is not
-  propagated and reported token usage is zero.
-- **One process per turn, heavy prompt:** every turn spawns `agy acp` and pays
-  a large serialized tool-schema prompt; cold start is slower than warmed
-  turns.
+- **Hermes tool bridge:** when the paired core exposes `AcpOptions.mcp_bridge`,
+  Hermes tools travel over the loopback MCP bridge and the core stages a locked
+  `hermes-bridge` custom agent (`tools: []`, `inheritMcp: false`) selected with
+  `--agent`. On cores without the bridge, prompt-text tool schemas and
+  `<tool_call>{...}</tool_call>` parsing remain the fallback.
+- **Supported:** live model catalog and selection, usage reporting, idle-session
+  reuse, direct streaming calls, the Parked-MCP tool bridge, and async-delegation
+  event rendering (Hermes subagent results reach the ACP model as internal
+  events with an authoritative state block).
+- **Conditional:** `ANTIGRAVITY_ACP_MODE` and `ANTIGRAVITY_ACP_THOUGHT_LEVEL`
+  apply only when the session advertises them. Native `agy` permission requests
+  are cancelled in bridge sessions; outside the bridge,
+  `ANTIGRAVITY_ACP_PERMISSION=allow-once` selects an offered `allow_once` option
+  only (`allow_always` is never selected).
+- **Not provided:** Hermes agent turns keep `acp://` providers non-streaming
+  (direct `stream=True` calls do stream); image input, `session/load` /
+  `session/resume`, `session/cancel`, the ACP terminal capability and slash
+  commands are unsupported.
 
-See [Compatibility](docs/compatibility.md) for the full limits and upstream
-issue links, and [Troubleshooting](docs/troubleshooting.md) for diagnosis.
+See [Compatibility](docs/compatibility.md) for the full matrix and
+[Troubleshooting](docs/troubleshooting.md) for diagnosis.
 
 ## Development
 
@@ -136,7 +130,6 @@ The suite uses only the standard library (no pytest):
 export PYTHONPATH=".:$HOME/.hermes/hermes-agent"
 python3 tools/run_tests.py
 python3 tools/check_acp_only.py
-python3 tools/check_release_version.py v3.0.2
 uvx ruff@0.17.7 check .
 hermes plugins validate --json --require-sdk .
 ```

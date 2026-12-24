@@ -14,10 +14,10 @@ authority:
 upstream_dependencies:
   - repo: NousResearch/hermes-agent
     relation: integrates_with
-    pin_rule: "main (v3.0.2) targets vanilla upstream Hermes core (>= 0.22.6); never merge fork-only hooks into main."
+    pin_rule: "main (SDK migration after v3.0.2) targets vanilla upstream Hermes core (>= 1.1.0); never merge fork-only hooks into main."
   - repo: zeyxx/hermes-agent
     relation: integrates_with
-    pin_rule: "fork/talaria (fork-v3.1.0) pairs with talaria/dev; cite exact core SHA and never publish fork-vX.Y.Z tags to PyPI."
+    pin_rule: "fork/talaria pairs with talaria/dev (currently def31d7bcbd0); cite exact core SHA and never publish fork-vX.Y.Z tags to PyPI."
 verification:
   fast: "python3 tools/check_acp_only.py && python3 tools/run_tests.py"
   full: "PYTHONPATH='.:$HOME/.hermes/hermes-agent' python3 tools/run_tests.py && python3 tools/check_acp_only.py && uvx ruff@0.17.7 check . && hermes plugins validate --json --require-sdk ."
@@ -68,7 +68,7 @@ Two permanent plugin lines are maintained — never cross-contaminate them:
 - On `main` (SDK line), `ANTIGRAVITY_ACP_COMMAND` and `ANTIGRAVITY_ACP_ARGS`
   are declared in `plugin.yaml` `optional_env` and read through `hermes_sdk`
   services, never via `os.environ`.
-- On `fork/talaria`, runtime settings (`ANTIGRAVITY_ACP_MODE`, `ANTIGRAVITY_ACP_PERMISSION`, `ANTIGRAVITY_ACP_THOUGHT_LEVEL`) are declared as hook names (`mode_env_var`, `permission_env_var`, `thought_level_env_var`) and read **by the paired Hermes core**, never via `os.environ` inside plugin modules. Do not break these core hooks or bypass `check_acp_only.py`.
+- On `fork/talaria`, runtime settings (`ANTIGRAVITY_ACP_MODE`, `ANTIGRAVITY_ACP_PERMISSION`, `ANTIGRAVITY_ACP_THOUGHT_LEVEL`) are declared in `optional_env` and wired as hook names (`mode_env_var`, `permission_env_var`, `thought_level_env_var`) on the SDK-built client; they are read **by the paired Hermes core**, never via `os.environ` inside plugin modules. Do not break these core hooks or bypass `check_acp_only.py`.
 
 ## Gates
 

@@ -34,17 +34,25 @@ jobs:
           python-version: "3.12"
 
       # This plugin is a Hermes model-provider module: its modules import
-      # `providers`, which only exists inside a Hermes install. The runner has
-      # none, so the suite cannot run without one. Cloning the core gives the
-      # tests the real registry to register against.
-      #
-      # PyPI's `hermes-agent` is not used: it is versioned 0.19.0 while the plugin
-      # requires >= 0.20.0 (ProviderProfile.create_client), and catalog rule 14
-      # wants a truthful SemVer floor rather than a CalVer date.
-      - name: Fetch the Hermes core
+      # `providers`/`hermes_sdk`, which only exist inside a Hermes install. The
+      # runner has none, so the suite cannot run without one. The fork line
+      # tests against the exact paired core recorded in capabilities.json
+      # (upstream v1.1.0 + fork ACP hooks + core MCP bridge).
+      - name: Fetch the paired Hermes core
         run: |
-          git clone --depth 1 https://github.com/NousResearch/hermes-agent.git \
-            "$RUNNER_TEMP/hermes-agent"
+          python - <<'PY' > "$RUNNER_TEMP/core-ref"
+          import json
+          paired = json.load(open("capabilities.json"))["paired_core"]
+          print(paired["repository"])
+          print(paired["commit"])
+          PY
+          repo=$(sed -n '1p' "$RUNNER_TEMP/core-ref")
+          commit=$(sed -n '2p' "$RUNNER_TEMP/core-ref")
+          git init -q "$RUNNER_TEMP/hermes-agent"
+          git -C "$RUNNER_TEMP/hermes-agent" remote add origin "https://github.com/$repo.git"
+          git -C "$RUNNER_TEMP/hermes-agent" fetch -q --depth 1 origin "$commit"
+          git -C "$RUNNER_TEMP/hermes-agent" checkout -q --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/hermes-agent" rev-parse HEAD)" = "$commit"
           echo "HERMES_CORE=$RUNNER_TEMP/hermes-agent" >> "$GITHUB_ENV"
 
       - name: Install Hermes core test dependencies
@@ -98,10 +106,21 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Fetch the Hermes core
+      - name: Fetch the paired Hermes core
         run: |
-          git clone --depth 1 https://github.com/NousResearch/hermes-agent.git \
-            "$RUNNER_TEMP/hermes-agent"
+          python - <<'PY' > "$RUNNER_TEMP/core-ref"
+          import json
+          paired = json.load(open("capabilities.json"))["paired_core"]
+          print(paired["repository"])
+          print(paired["commit"])
+          PY
+          repo=$(sed -n '1p' "$RUNNER_TEMP/core-ref")
+          commit=$(sed -n '2p' "$RUNNER_TEMP/core-ref")
+          git init -q "$RUNNER_TEMP/hermes-agent"
+          git -C "$RUNNER_TEMP/hermes-agent" remote add origin "https://github.com/$repo.git"
+          git -C "$RUNNER_TEMP/hermes-agent" fetch -q --depth 1 origin "$commit"
+          git -C "$RUNNER_TEMP/hermes-agent" checkout -q --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/hermes-agent" rev-parse HEAD)" = "$commit"
           echo "HERMES_CORE=$RUNNER_TEMP/hermes-agent" >> "$GITHUB_ENV"
 
       - name: Install Hermes core test dependencies
@@ -154,10 +173,21 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Fetch the Hermes core
+      - name: Fetch the paired Hermes core
         run: |
-          git clone --depth 1 https://github.com/NousResearch/hermes-agent.git \
-            "$RUNNER_TEMP/hermes-agent"
+          python - <<'PY' > "$RUNNER_TEMP/core-ref"
+          import json
+          paired = json.load(open("capabilities.json"))["paired_core"]
+          print(paired["repository"])
+          print(paired["commit"])
+          PY
+          repo=$(sed -n '1p' "$RUNNER_TEMP/core-ref")
+          commit=$(sed -n '2p' "$RUNNER_TEMP/core-ref")
+          git init -q "$RUNNER_TEMP/hermes-agent"
+          git -C "$RUNNER_TEMP/hermes-agent" remote add origin "https://github.com/$repo.git"
+          git -C "$RUNNER_TEMP/hermes-agent" fetch -q --depth 1 origin "$commit"
+          git -C "$RUNNER_TEMP/hermes-agent" checkout -q --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/hermes-agent" rev-parse HEAD)" = "$commit"
 
       - name: Install probe-only dependencies
         # The CLI runs in place from the clone (upstream refuses wheel

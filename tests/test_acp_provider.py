@@ -527,3 +527,232 @@ def test_early_exit_error_maps_signed_out_stderr():
     client = _profile().create_client(acp_command="agy", acp_args=["acp"])
     assert ACP_SIGNIN_HINT in (client.early_exit_error("Error: not logged in") or "")
     assert client.early_exit_error("segfault: core dumped") is None
+
+
+# ── Fork hooks carried through the SDK profile ─────────────────────────
+def test_session_mode_env_selects_an_advertised_mode():
+    if not _ACP_AVAILABLE:
+        return
+    fake = _FakeAgy(script=[{"op": "chunk", "text": "ok"}, {"op": "result"}])
+    saved = os.environ.get("ANTIGRAVITY_ACP_MODE")
+    os.environ["ANTIGRAVITY_ACP_MODE"] = "plan"
+    try:
+        client = fake.client()
+        assert client is not None
+        response = client.chat.completions.create(
+            model="fake-model-a",
+            messages=[{"role": "user", "content": "hi"}],
+            timeout=15,
+        )
+        frames = fake.received_frames()
+    finally:
+        if saved is None:
+            os.environ.pop("ANTIGRAVITY_ACP_MODE", None)
+        else:
+            os.environ["ANTIGRAVITY_ACP_MODE"] = saved
+        fake.stop()
+    assert response.choices[0].message.content == "ok"
+    mode_frames = [frame for frame in frames if frame.get("method") == "session/set_mode"]
+    assert [frame["params"]["modeId"] for frame in mode_frames] == ["plan"]
+
+
+def test_session_mode_env_defaults_to_no_mode_request():
+    if not _ACP_AVAILABLE:
+        return
+    fake = _FakeAgy(script=[{"op": "chunk", "text": "ok"}, {"op": "result"}])
+    saved = os.environ.pop("ANTIGRAVITY_ACP_MODE", None)
+    try:
+        client = fake.client()
+        assert client is not None
+        response = client.chat.completions.create(
+            model="fake-model-a",
+            messages=[{"role": "user", "content": "hi"}],
+            timeout=15,
+        )
+        frames = fake.received_frames()
+    finally:
+        if saved is not None:
+            os.environ["ANTIGRAVITY_ACP_MODE"] = saved
+        fake.stop()
+    assert response.choices[0].message.content == "ok"
+    assert not [frame for frame in frames if frame.get("method") == "session/set_mode"]
+
+
+def test_unknown_session_mode_is_ignored_and_the_turn_runs():
+    if not _ACP_AVAILABLE:
+        return
+    fake = _FakeAgy(script=[{"op": "chunk", "text": "ok"}, {"op": "result"}])
+    saved = os.environ.get("ANTIGRAVITY_ACP_MODE")
+    os.environ["ANTIGRAVITY_ACP_MODE"] = "not-a-mode"
+    try:
+        client = fake.client()
+        assert client is not None
+        response = client.chat.completions.create(
+            model="fake-model-a",
+            messages=[{"role": "user", "content": "hi"}],
+            timeout=15,
+        )
+        frames = fake.received_frames()
+    finally:
+        if saved is None:
+            os.environ.pop("ANTIGRAVITY_ACP_MODE", None)
+        else:
+            os.environ["ANTIGRAVITY_ACP_MODE"] = saved
+        fake.stop()
+    assert response.choices[0].message.content == "ok"
+    assert not [frame for frame in frames if frame.get("method") == "session/set_mode"]
+
+
+def test_thought_level_env_selects_an_advertised_level():
+    if not _ACP_AVAILABLE:
+        return
+    fake = _FakeAgy(script=[{"op": "chunk", "text": "ok"}, {"op": "result"}])
+    saved = os.environ.get("ANTIGRAVITY_ACP_THOUGHT_LEVEL")
+    os.environ["ANTIGRAVITY_ACP_THOUGHT_LEVEL"] = "xhigh"
+    try:
+        client = fake.client()
+        assert client is not None
+        response = client.chat.completions.create(
+            model="fake-model-a",
+            messages=[{"role": "user", "content": "hi"}],
+            timeout=15,
+        )
+        frames = fake.received_frames()
+    finally:
+        if saved is None:
+            os.environ.pop("ANTIGRAVITY_ACP_THOUGHT_LEVEL", None)
+        else:
+            os.environ["ANTIGRAVITY_ACP_THOUGHT_LEVEL"] = saved
+        fake.stop()
+    assert response.choices[0].message.content == "ok"
+    level_frames = [
+        frame for frame in frames
+        if frame.get("method") == "session/set_config_option"
+        and (frame.get("params") or {}).get("configId") == "thought_level"
+    ]
+    assert [frame["params"]["value"] for frame in level_frames] == ["xhigh"]
+
+
+def test_thought_level_defaults_to_no_request():
+    if not _ACP_AVAILABLE:
+        return
+    fake = _FakeAgy(script=[{"op": "chunk", "text": "ok"}, {"op": "result"}])
+    saved = os.environ.pop("ANTIGRAVITY_ACP_THOUGHT_LEVEL", None)
+    try:
+        client = fake.client()
+        assert client is not None
+        response = client.chat.completions.create(
+            model="fake-model-a",
+            messages=[{"role": "user", "content": "hi"}],
+            timeout=15,
+        )
+        frames = fake.received_frames()
+    finally:
+        if saved is not None:
+            os.environ["ANTIGRAVITY_ACP_THOUGHT_LEVEL"] = saved
+        fake.stop()
+    assert response.choices[0].message.content == "ok"
+    assert not [
+        frame for frame in frames
+        if frame.get("method") == "session/set_config_option"
+        and (frame.get("params") or {}).get("configId") == "thought_level"
+    ]
+
+
+def test_profile_declares_the_fork_env_vars():
+    if not _ACP_AVAILABLE:
+        return
+    env_vars = set(_profile().env_vars)
+    assert {
+        "ANTIGRAVITY_ACP_MODE", "ANTIGRAVITY_ACP_THOUGHT_LEVEL", "ANTIGRAVITY_ACP_PERMISSION",
+    } <= env_vars
+
+
+def test_native_permission_request_is_cancelled_by_default():
+    if not _ACP_AVAILABLE:
+        return
+    fake = _FakeAgy(script=[{"op": "permission"}, {"op": "chunk", "text": "after"}, {"op": "result"}])
+    saved = os.environ.pop("ANTIGRAVITY_ACP_PERMISSION", None)
+    try:
+        client = fake.client()
+        assert client is not None
+        client._mcp_bridge = False  # exercise the non-bridge native permission hook
+        response = client.chat.completions.create(
+            model="fake-model-a",
+            messages=[{"role": "user", "content": "hi"}],
+            timeout=15,
+        )
+        answer = fake.last_permission_answer()
+    finally:
+        if saved is not None:
+            os.environ["ANTIGRAVITY_ACP_PERMISSION"] = saved
+        fake.stop()
+    assert response.choices[0].message.content == "after"
+    assert answer == "cancelled"
+
+
+def test_native_permission_allow_once_env_selects_the_offered_option():
+    if not _ACP_AVAILABLE:
+        return
+    fake = _FakeAgy(script=[{"op": "permission"}, {"op": "chunk", "text": "after"}, {"op": "result"}])
+    saved = os.environ.get("ANTIGRAVITY_ACP_PERMISSION")
+    os.environ["ANTIGRAVITY_ACP_PERMISSION"] = "allow-once"
+    try:
+        client = fake.client()
+        assert client is not None
+        client._mcp_bridge = False  # exercise the non-bridge native permission hook
+        response = client.chat.completions.create(
+            model="fake-model-a",
+            messages=[{"role": "user", "content": "hi"}],
+            timeout=15,
+        )
+        frames = fake.received_frames()
+        answer = fake.last_permission_answer()
+    finally:
+        if saved is None:
+            os.environ.pop("ANTIGRAVITY_ACP_PERMISSION", None)
+        else:
+            os.environ["ANTIGRAVITY_ACP_PERMISSION"] = saved
+        fake.stop()
+    assert response.choices[0].message.content == "after"
+    assert answer == "selected"
+    outcomes = [frame.get("result", {}).get("outcome") for frame in frames if "result" in frame]
+    assert {"outcome": "selected", "optionId": "allow"} in outcomes
+
+
+def test_usage_from_prompt_result_reaches_the_completion():
+    if not _ACP_AVAILABLE:
+        return
+    usage = {"inputTokens": 120, "outputTokens": 30, "totalTokens": 150, "cachedReadTokens": 5}
+    fake = _FakeAgy(script=[{"op": "chunk", "text": "ok"}, {"op": "result", "usage": usage}])
+    try:
+        response = fake.client().chat.completions.create(
+            model="fake-model-a", messages=[{"role": "user", "content": "hi"}], timeout=15)
+    finally:
+        fake.stop()
+    assert response.usage.prompt_tokens == 120
+    assert response.usage.completion_tokens == 30
+    assert response.usage.total_tokens == 150
+    assert response.usage.prompt_tokens_details.cached_tokens == 5
+
+
+def test_stream_uses_core_streaming_and_usage_when_available():
+    if not _ACP_AVAILABLE:
+        return
+    usage = {"inputTokens": 10, "outputTokens": 4, "totalTokens": 14}
+    fake = _FakeAgy(script=[
+        {"op": "chunk", "text": "bon"},
+        {"op": "chunk", "text": "jour"},
+        {"op": "result", "usage": usage},
+    ])
+    try:
+        client = fake.client()
+        chunks = list(client.chat.completions.create(
+            model="fake-model-a", messages=[{"role": "user", "content": "hi"}],
+            timeout=15, stream=True))
+    finally:
+        fake.stop()
+    text = "".join((chunk.choices[0].delta.content or "") for chunk in chunks if chunk.choices)
+    assert text == "bonjour"
+    usage_chunks = [chunk.usage for chunk in chunks if getattr(chunk, "usage", None)]
+    assert usage_chunks and usage_chunks[-1].total_tokens == 14

@@ -49,9 +49,9 @@ surfaces rather than kept as a third application.
   local code over maintaining a hook forever.
 - Keep fork-only core diff small and path-isolated; do not fold product refactors
   into the fork core.
-- `talaria/dev` qualification on VM120 before a fork release: plugin `64/64`
-  against the paired core and core ACP `77` (update the exact gates when they
-  change).
+- `talaria/dev` qualification on VM120 before a fork release: plugin suite green
+  against the paired core and core ACP tests green (update the exact gates when
+  they change).
 - Fork-only releases are tags only (`fork-vX.Y.Z`), never PyPI. Upstream-aligned
   releases from plugin `main` remain `vX.Y.Z`.
 - The fork product pins its plugin line; no duplicate copy of the plugin inside
@@ -74,53 +74,65 @@ Two maintained variants of this plugin:
 
 | Variant | Branch | Core it targets | State |
 |---|---|---|---|
-| Upstream-aligned | `main` | public `NousResearch/hermes-agent` (`>= 0.22.6`, tested against `b15b1618534`) | release line `v3.0.2`; only features that work on a vanilla upstream core |
-| Fork-aligned | `fork/talaria` | `zeyxx/hermes-agent:talaria/dev` @ `3a6e1568faf` (upstream `main` `b15b1618534` + six ACP commits) | release line `fork-v3.1.0` (PR #102 merged here) |
+| Upstream-aligned | `main` | public `NousResearch/hermes-agent` (`>= 1.1.0`, tested against `v1.1.0` `064c0c9df2`) | release line `v3.0.2` predates the SDK migration; branch carries only upstream-compatible changes |
+| Fork-aligned | `fork/talaria` | `zeyxx/hermes-agent:talaria/dev` @ `def31d7bcbd0` (upstream `v1.1.0` `064c0c9df2` + six ACP commits + core MCP bridge) | last tag `fork-v3.1.0` predates the SDK migration; branch carries unreleased SDK migration + MCP bridge + fork hooks |
 
 `main` stays clean: do not merge fork-only hooks or fork-only feature tests into
 it. An upstream-compatible feature goes to `main` through a PR and must pass its
 tests against vanilla upstream core. Fork-only work goes to `fork/talaria`, paired
 with the core fork line.
 
-## Fork-only increments (`fork/talaria` release `fork-v3.1.0` on top of `main` `v3.0.2`)
+## Fork-only increments (`fork/talaria` after the SDK migration on top of `main`)
 
-- session mode (`ANTIGRAVITY_ACP_MODE`) via the `mode_env_var` core hook.
-  Upstream dependency: `NousResearch/hermes-agent#172069`; keep the plugin env
-  as a product setting even if the core hook lands.
-- opt-in native permissions (`ANTIGRAVITY_ACP_PERMISSION=allow-once`) via the
-  `permission_env_var` / `permission_response` core hooks. Upstream dependency:
-  `NousResearch/hermes-agent#171942`; `allow_once` only, default `cancelled`,
-  never `allow_always`; remove the core hook if upstream provides an equivalent.
-- thought-level selection (`ANTIGRAVITY_ACP_THOUGHT_LEVEL`) via the
-  `thought_level_env_var` core hook. No upstream PR yet; extract or drop at the
-  next upstream sync review.
-- prompt rendering of Hermes internal events / tool calls and prompt-result
-  usage reporting; live streaming override and idle-session reuse. No upstream
-  PR yet; fork-only product need; extract or drop at the next upstream sync
-  review.
+- SDK-compatible preservation of the fork hooks: the profile decorates the
+  SDK-built ACP client with `mode_env_var`, `thought_level_env_var` and
+  `permission_env_var` for the paired core hooks, and layers the event-aware
+  prompt renderer over the SDK client without importing Hermes core modules.
+- Core MCP bridge enabled when `AcpOptions` exposes `mcp_bridge`,
+  `session_meta` and `bridge_workspace_files`: Hermes tools travel over the
+  loopback Parked-MCP server and the core stages the locked `hermes-bridge`
+  custom agent (`tools: []`, `inheritMcp: false`) selected with `--agent`.
+  Older cores fall back to the prompt-text `<tool_call>` bridge.
 - `capabilities.json` (this fork variant) and
   `docs/qualification/2026-12-23-vm120.md`. Product-only qualification
   artifacts; never upstream.
 
-Tests on VM120: release candidate against the paired core `talaria/dev`
-**64/64**; against vanilla upstream `main` `b15b1618534` **60/64**, the four
-failures being the fork-only features above (expected — they are not part of the
-upstream-aligned `main` variant). The pre-release tree `be5f84a` measured
-62/62 and 58/62 before the release-gate tests were added.
+The fork-only hook features remain the same product settings as `fork-v3.1.0`:
+session mode (`ANTIGRAVITY_ACP_MODE`) via the `mode_env_var` core hook
+(`NousResearch/hermes-agent#172069`), opt-in native permissions
+(`ANTIGRAVITY_ACP_PERMISSION=allow-once`) via `permission_env_var` /
+`permission_response` (`NousResearch/hermes-agent#171942`; never
+`allow_always`), thought-level selection (`ANTIGRAVITY_ACP_THOUGHT_LEVEL`) via
+`thought_level_env_var`, event-aware prompt rendering/prompt-result usage, live
+streaming and idle-session reuse. Retire a core hook when upstream provides an
+equivalent.
 
 ## Paired core line (`zeyxx/hermes-agent:talaria/dev`)
 
-`talaria/dev` is upstream `main` `b15b1618534a3ae6ae334320a86e7e1141fc865e`
-plus six commits:
+`talaria/dev` is upstream `v1.1.0`
+`064c0c9df2d1df27a813b5978bcd11fd757dcb2d` plus six ACP commits and the core
+MCP bridge:
 
 | Core commit | Need | Upstream path / removal condition |
 |---|---|---|
-| `3a6e1568faf` | Select an advertised `thought_level` config option | No upstream PR yet; fork-only product need; extract or drop at the next upstream sync review |
-| `a614c4fcf5f` | Stream session updates live and reuse idle ACP sessions | No upstream PR yet; fork-only product need; extract or drop at the next upstream sync review |
-| `4d70a0a750b` | Render events/tool calls in prompts and report prompt usage | No upstream PR yet; fork-only product need; extract or drop at the next upstream sync review |
-| `984f0e6db4b` | Opt-in `allow-once` permission policy via env var | Depends on the permission hook; product policy unless upstream adopts an equivalent |
-| `04c9aa18433` | Add `permission_response` hook to `ACPClient` | `NousResearch/hermes-agent#171942` open; remove when merged or superseded by a public extension point |
-| `a97173d2485` | Let providers apply an advertised session mode | `NousResearch/hermes-agent#172069` open; remove when merged or superseded by a public extension point |
+| `87eddd483d` | Select an advertised `thought_level` config option | No upstream PR yet; extract or drop at the next upstream sync review |
+| `ff2cdd0bf3` | Stream session updates live and reuse idle ACP sessions | No upstream PR yet; extract or drop at the next upstream sync review |
+| `d434daac44` | Render events/tool calls in prompts and report prompt usage | No upstream PR yet; extract or drop at the next upstream sync review |
+| `a9c6870d45` | Opt-in `allow-once` permission policy via env var | Depends on the permission hook; product policy unless upstream adopts an equivalent |
+| `2937d475ca` | Add `permission_response` hook to `ACPClient` | `NousResearch/hermes-agent#171942` open; remove when merged or superseded by a public extension point |
+| `6804805e5c` | Let providers apply an advertised session mode | `NousResearch/hermes-agent#172069` open; remove when merged or superseded by a public extension point |
+| `fd98af45d2` | Add loopback MCP bridge for ACP sessions | Fork product need until upstream ships an equivalent |
+| `b17482ef5e` | Stage provider bridge files in the ACP workspace | Paired with the locked `hermes-bridge` agent; remove with the bridge |
+| `def31d7bcb` | Merge PR #2 into `talaria/dev` | Integration merge commit |
+
+### Qualification on VM120 (2026-12-24, branch repair)
+
+- Paired core `def31d7bcbd0`: plugin **65/65**,
+  `tools/check_acp_only.py` OK, `hermes plugins validate --json --require-sdk`
+  OK (16 checks).
+- Vanilla upstream `v1.1.0`: fork line **60/65** (the five failures are the
+  fork-only hooks absent from upstream); upstream-aligned `main` cleanup
+  **39/39** and validate OK (16 checks).
 
 `zeyxx/hermes-agent:main` mirrors upstream `main`. Upstream contribution
 branches stay based on upstream `main` and carry no fork-only commits:
@@ -138,7 +150,7 @@ head → `archive/plugin-pr102-8e6b2cf`.
 
 - Keep the core fork `main` equal to upstream `main` (fast-forward only); rebase
   `talaria/dev` on upstream `main` when updating, then re-qualify on VM120
-  (plugin 64/64, core ACP 77).
+  (plugin suite green against the paired core, core ACP tests green).
 - Rebase `fork/talaria` onto `main` after every `main` release; update the paired
   core SHA here and in `capabilities.json`.
 - Versioning: `main` releases stay plain `vX.Y.Z` (currently `v3.0.2`). Fork
