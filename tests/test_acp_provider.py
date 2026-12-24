@@ -207,6 +207,27 @@ def test_plugin_exports_sdk_declaration_without_legacy_register():
     assert published[0].services is not None
 
 
+def test_bridge_declares_locked_agent_workspace_file():
+    """Bridge mode ships a locked Antigravity agent in the workspace and selects it by name."""
+    if not _ACP_AVAILABLE:
+        return
+    profile = _profile()
+    options = profile.acp_options
+    if not hasattr(options, "bridge_workspace_files"):
+        assert profile.process_args == ("acp",)
+        return
+    assert profile.process_args == ("acp", "--agent", "hermes-bridge")
+    files = dict(options.bridge_workspace_files)
+    path = ".agents/agents/hermes-bridge/agent.md"
+    assert path in files
+    doc = files[path]
+    assert "name: hermes-bridge" in doc
+    assert "mainAgent: true" in doc
+    assert "subagent: false" in doc
+    assert "inheritMcp: false" in doc
+    assert "tools: []" in doc
+
+
 def test_acp_provider_id_resolves_after_normal_registration():
     assert _ACP_AVAILABLE, "Hermes core test environment must provide hermes_sdk"
     acp_profile = get_provider_profile("antigravity-acp")
