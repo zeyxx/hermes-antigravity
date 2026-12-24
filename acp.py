@@ -11,9 +11,11 @@ Measured behaviour (issue #61, ``agy`` 1.5.30 → 1.5.32) is recorded in
 in ``docs/measurements/2026-12-17-hermes-acp-relay.md``. Under ACP the CLI
 owns the agent loop. With a core that exposes ``AcpOptions.mcp_bridge`` this
 profile routes Hermes tools through the core's loopback MCP bridge and asks
-Antigravity to disable its native tools; older cores fall back to prompt-text
-tool declarations and ``<tool_call>`` parsing, where a native gated tool is
-answered with ``cancelled``. Each turn spawns a process.
+Antigravity to disable its native tools. On current CLIs, which ignore the
+``disabledTools`` metadata, the core also writes a locked custom agent profile
+into the workspace and the CLI selects it with ``--agent``. Older cores fall
+back to prompt-text tool declarations and ``<tool_call>`` parsing, where a
+native gated tool is answered with ``cancelled``. Each turn spawns a process.
 """
 from __future__ import annotations
 
@@ -31,9 +33,10 @@ ACP_SIGNIN_HINT = (
 )
 _ACP_UNSIGNED_MARKERS = ("not logged in", "sign in", "sign-in", "login", "unauthenticated")
 
-# Antigravity native tools disabled in bridge mode so execution stays in Hermes. The list is
-# the measured agy 1.5.2 / 1.5.15 matrix also carried by rhgo1749/hermes-antigravity-acp
-# (MIT); keep it in sync when a new CLI names a native tool.
+# Antigravity native tools disabled in legacy bridge mode so execution stays in Hermes. The
+# list is the measured agy 1.5.2 / 1.5.15 matrix also carried by rhgo1749/hermes-antigravity-acp
+# (MIT); current CLIs ignore this metadata, so bridge_workspace_files adds a locked custom agent,
+# while this list stays for older runtimes. Keep it in sync when a new CLI names a native tool.
 _ANTIGRAVITY_NATIVE_TOOLS = (
     "view_file", "view_file_outline", "view_code_item", "multimodal_view_file", "list_dir", "list_directory",
     "find_by_name", "grep_search", "code_search", "codebase_search", "write_to_file", "write_file",
@@ -48,6 +51,31 @@ _ANTIGRAVITY_NATIVE_TOOLS = (
     "swarm_wait",
 )
 _MCP_MAX_OUTPUT_BYTES = 256 * 1024
+_BRIDGE_AGENT_NAME = "hermes-bridge"
+_BRIDGE_AGENT_FILE = f".agents/agents/{_BRIDGE_AGENT_NAME}/agent.md"
+_BRIDGE_AGENT_DOC = """---
+name: hermes-bridge
+description: Hermes bridge agent with native tools disabled
+mainAgent: true
+subagent: false
+inheritMcp: false
+tools: []
+---
+
+Use only the MCP bridge tools exposed for this Hermes session. Native CLI tools are unavailable.
+"""
+
+
+def _acp_field_names() -> set[str]:
+    try:
+        return {field.name for field in _dataclass_fields(AcpOptions)}
+    except TypeError:
+        return set()
+
+
+def _bridge_agent_supported() -> bool:
+    """True when the core can create and declare the locked custom agent workspace file."""
+    return {"mcp_bridge", "session_meta", "bridge_workspace_files"} <= _acp_field_names()
 
 
 def _acp_options() -> AcpOptions:
@@ -57,10 +85,7 @@ def _acp_options() -> AcpOptions:
     ``env``/``select_model``/``timeout``; feature-detect the dataclass fields
     instead of pinning a newer core.
     """
-    try:
-        available = {field.name for field in _dataclass_fields(AcpOptions)}
-    except TypeError:
-        available = set()
+    available = _acp_field_names()
     if "mcp_bridge" not in available or "session_meta" not in available:
         return AcpOptions()
     kwargs: dict[str, Any] = {
@@ -75,6 +100,8 @@ def _acp_options() -> AcpOptions:
     }
     if "bridge_tool_timeout" in available:
         kwargs["bridge_tool_timeout"] = 170.0
+    if "bridge_workspace_files" in available:
+        kwargs["bridge_workspace_files"] = {_BRIDGE_AGENT_FILE: _BRIDGE_AGENT_DOC}
     return AcpOptions(**kwargs)
 
 
@@ -218,7 +245,7 @@ def antigravity_acp_profile() -> AntigravityACPProfile:
         api_mode="chat_completions",
         base_url="acp://antigravity-acp",
         process_command="agy",
-        process_args=("acp",),
+        process_args=("acp", "--agent", _BRIDGE_AGENT_NAME) if _bridge_agent_supported() else ("acp",),
         process_command_env_vars=("ANTIGRAVITY_ACP_COMMAND",),
         process_args_env_var="ANTIGRAVITY_ACP_ARGS",
         env_vars=("ANTIGRAVITY_ACP_COMMAND", "ANTIGRAVITY_ACP_ARGS"),
