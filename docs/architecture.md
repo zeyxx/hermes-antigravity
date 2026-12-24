@@ -23,8 +23,11 @@ Google Antigravity service
 - **Plugin (`acp.py`, `__init__.py`)**: publishes the `antigravity-acp` profile
   through `hermes_sdk` and supplies its metadata. When the core's `AcpOptions`
   exposes `mcp_bridge`, the profile enables it and declares Antigravity's
-  native tools for disabling plus `eagerMcpServers` metadata; older cores get
-  the unchanged `AcpOptions()`. It imports no Hermes core module, implements no
+  native tools for disabling plus `eagerMcpServers` metadata. When the core also
+  supports `bridge_workspace_files`, the profile ships a locked custom agent at
+  `.agents/agents/hermes-bridge/agent.md` (`tools: []`, `inheritMcp: false`) and
+  launches `agy acp --agent hermes-bridge`; older cores get the unchanged
+  `AcpOptions()`. It imports no Hermes core module, implements no
   OAuth, token storage or HTTP client, and reads no environment variable
   directly.
 - **Hermes core / SDK (`hermes_sdk` built-in ACP client, `agent/acp_openai_bridge.py`,
