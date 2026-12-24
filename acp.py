@@ -9,19 +9,16 @@ account bans.
 Measured behaviour (issue #61, ``agy`` 1.5.30 → 1.5.32) is recorded in
 ``docs/measurements/2026-12-16-agy-acp.md``; end-to-end Hermes relay runs are
 in ``docs/measurements/2026-12-17-hermes-acp-relay.md``. Under ACP the CLI
-owns the agent loop. With a core that exposes ``AcpOptions.mcp_bridge`` this
-profile routes Hermes tools through the core's loopback MCP bridge and asks
-Antigravity to disable its native tools. On current CLIs, which ignore the
-``disabledTools`` metadata, the core also writes a locked custom agent profile
-into the workspace and the CLI selects it with ``--agent``. Older cores fall
-back to prompt-text tool declarations and ``<tool_call>`` parsing, where a
-native gated tool is answered with ``cancelled``. Each turn spawns a process.
+owns the agent loop. The current Hermes core forwards the conversation and
+Hermes tool schemas as prompt text and parses ``<tool_call>`` blocks back into
+Hermes tool calls; when ``agy`` uses a native gated tool instead, the core
+answers ``session/request_permission`` with ``cancelled``. Each turn spawns a
+process.
 """
 from __future__ import annotations
 
 import shlex
 import shutil
-from dataclasses import fields as _dataclass_fields
 from typing import Any
 
 from hermes_sdk.models import AcpOptions
@@ -32,77 +29,6 @@ ACP_SIGNIN_HINT = (
     "Run `agy login` in a terminal to sign in, then use the provider."
 )
 _ACP_UNSIGNED_MARKERS = ("not logged in", "sign in", "sign-in", "login", "unauthenticated")
-
-# Antigravity native tools disabled in legacy bridge mode so execution stays in Hermes. The
-# list is the measured agy 1.5.2 / 1.5.15 matrix also carried by rhgo1749/hermes-antigravity-acp
-# (MIT); current CLIs ignore this metadata, so bridge_workspace_files adds a locked custom agent,
-# while this list stays for older runtimes. Keep it in sync when a new CLI names a native tool.
-_ANTIGRAVITY_NATIVE_TOOLS = (
-    "view_file", "view_file_outline", "view_code_item", "multimodal_view_file", "list_dir", "list_directory",
-    "find_by_name", "grep_search", "code_search", "codebase_search", "write_to_file", "write_file",
-    "edit_file", "replace_file_content", "multi_edit", "delete_directory", "run_command", "read_terminal",
-    "read_url_content", "read_url", "search_web", "read_browser_page", "fetch_media", "generate_image",
-    "execute_notebook", "invoke_subagent", "manage_subagents", "manage_task", "run_workflow", "skill_search",
-    "trajectory_search", "list_resources", "read_resource", "read_file", "send_message", "schedule",
-    "define_subagent", "swarm", "ask_question", "browser_get_dom", "browser_get_network_request",
-    "browser_list_network_requests", "capture_browser_console_logs", "capture_browser_screenshot",
-    "list_browser_pages", "command_status", "search_in_file", "view_content_chunk", "read_board",
-    "manage_inbox", "notify_user", "list_permissions", "list_plugin_accounts", "search_marketplace",
-    "swarm_wait",
-)
-_MCP_MAX_OUTPUT_BYTES = 256 * 1024
-_BRIDGE_AGENT_NAME = "hermes-bridge"
-_BRIDGE_AGENT_FILE = f".agents/agents/{_BRIDGE_AGENT_NAME}/agent.md"
-_BRIDGE_AGENT_DOC = """---
-name: hermes-bridge
-description: Hermes bridge agent with native tools disabled
-mainAgent: true
-subagent: false
-inheritMcp: false
-tools: []
----
-
-Use only the MCP bridge tools exposed for this Hermes session. Native CLI tools are unavailable.
-"""
-
-
-def _acp_field_names() -> set[str]:
-    try:
-        return {field.name for field in _dataclass_fields(AcpOptions)}
-    except TypeError:
-        return set()
-
-
-def _bridge_agent_supported() -> bool:
-    """True when the core can create and declare the locked custom agent workspace file."""
-    return {"mcp_bridge", "session_meta", "bridge_workspace_files"} <= _acp_field_names()
-
-
-def _acp_options() -> AcpOptions:
-    """Enable the core Parked-MCP bridge when this Hermes core exposes it.
-
-    Plugin code must still load on Hermes 1.1.0 where ``AcpOptions`` only has
-    ``env``/``select_model``/``timeout``; feature-detect the dataclass fields
-    instead of pinning a newer core.
-    """
-    available = _acp_field_names()
-    if "mcp_bridge" not in available or "session_meta" not in available:
-        return AcpOptions()
-    kwargs: dict[str, Any] = {
-        "mcp_bridge": True,
-        "session_meta": {
-            "antigravity": {
-                "disabledTools": list(_ANTIGRAVITY_NATIVE_TOOLS),
-                "eagerMcpServers": ["$mcp_server"],
-                "mcpMaxOutputBytes": _MCP_MAX_OUTPUT_BYTES,
-            },
-        },
-    }
-    if "bridge_tool_timeout" in available:
-        kwargs["bridge_tool_timeout"] = 170.0
-    if "bridge_workspace_files" in available:
-        kwargs["bridge_workspace_files"] = {_BRIDGE_AGENT_FILE: _BRIDGE_AGENT_DOC}
-    return AcpOptions(**kwargs)
 
 
 def antigravity_acp_auth_handler(action: str, args: Any) -> bool:
@@ -245,7 +171,7 @@ def antigravity_acp_profile() -> AntigravityACPProfile:
         api_mode="chat_completions",
         base_url="acp://antigravity-acp",
         process_command="agy",
-        process_args=("acp", "--agent", _BRIDGE_AGENT_NAME) if _bridge_agent_supported() else ("acp",),
+        process_args=("acp",),
         process_command_env_vars=("ANTIGRAVITY_ACP_COMMAND",),
         process_args_env_var="ANTIGRAVITY_ACP_ARGS",
         env_vars=("ANTIGRAVITY_ACP_COMMAND", "ANTIGRAVITY_ACP_ARGS"),
@@ -258,5 +184,5 @@ def antigravity_acp_profile() -> AntigravityACPProfile:
         secret_env_vars=("ANTIGRAVITY_CLIENT_ID", "ANTIGRAVITY_CLIENT_SECRET"),
         auth_handler=antigravity_acp_auth_handler,
         use_builtin_acp=True,
-        acp_options=_acp_options(),
+        acp_options=AcpOptions(),
     )
