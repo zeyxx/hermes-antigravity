@@ -7,8 +7,8 @@ mode that restores the removed transport.
 
 ## 1. Check prerequisites
 
-- Hermes Agent shipping the public `hermes_sdk` Python SDK (verified against
-  upstream `main`; the latest release v1.0.8 does not include it yet).
+- Hermes Agent `>= 1.1.0`, the first stable release shipping the public
+  `hermes_sdk` Python SDK (verified against v1.1.0; v1.0.8 lacks it).
 - The official `agy` CLI installed on the host.
 - Python `>= 3.10` for plugin packaging/tests.
 

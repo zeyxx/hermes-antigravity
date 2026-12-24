@@ -16,8 +16,9 @@ All notable changes to `hermes-antigravity`. Versions follow the tags in
 - Launch overrides (`ANTIGRAVITY_ACP_COMMAND` / `ANTIGRAVITY_ACP_ARGS`) are
   declared in `optional_env` and read through the SDK's profile-scoped secret
   reader for discovery/setup; child environments use the SDK allowlist.
-- Requires a Hermes build shipping `hermes_sdk`; no published release has it
-  yet (latest v1.0.8). Do not publish or install this branch on v1.0.8.
+- Requires Hermes Agent `>= 1.1.0`, the first stable release shipping
+  `hermes_sdk` (2026-12-23); verified against v1.1.0. Earlier releases such as
+  v1.0.8 lack the SDK.
 
 ## [3.0.2] — 2026-12-20
 

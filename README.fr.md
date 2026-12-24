@@ -23,10 +23,10 @@ ne lit aucun identifiant : `agy` gère sa propre connexion.
 > live à `/model` et au sélecteur Desktop. Utiliser un agent via `agy`
 > reste soumis aux conditions Antigravity de Google — à lire avant usage.
 >
-> **Migration SDK non publiée (après la v3.0.2) :** la branche déclare désormais
-> le profil via `hermes_sdk`. Il faut un Hermes livrant `hermes_sdk` (`main`
-> amont vérifié ; la dernière release v1.0.8 ne l'inclut pas encore) et cette
-> branche ne doit pas être installée sur v1.0.8.
+> **Migration SDK non publiée (après la v3.0.2) :** la branche déclare
+> le profil via `hermes_sdk`. Hermes `v1.1.0` est la première release stable
+> à livrer le SDK ; cette branche exige `>= 1.1.0` et ne doit pas être
+> installée sur les releases antérieures comme la v1.0.8.
 
 ## Documentation
 
@@ -37,8 +37,8 @@ Commencer par l'[index de documentation](docs/index.md) : [architecture](docs/ar
 
 ## Prérequis
 
-- Hermes Agent livrant le SDK Python public `hermes_sdk` (`main` amont vérifié ;
-  la dernière release v1.0.8 ne l'inclut pas encore).
+- Hermes Agent `>= 1.1.0`, la première release stable livrant le SDK Python
+  public `hermes_sdk` (vérifié contre la v1.1.0).
 - Le CLI officiel Antigravity (`agy`) installé et connecté sur la machine.
   Lancez `agy` dans un terminal pour vous connecter ; le plugin ne fait jamais
   cette connexion.

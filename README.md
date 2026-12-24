@@ -23,10 +23,10 @@ reads no credential; `agy` owns its own sign-in.
 > through `agy` remains subject to Google's Antigravity terms — review them
 > before use.
 >
-> **Unreleased SDK migration (after v3.0.2):** the branch now declares the
-> profile through `hermes_sdk`. It needs a Hermes build that ships `hermes_sdk`
-> (upstream `main` verified; the latest release v1.0.8 does not include it yet)
-> and must not be installed on v1.0.8.
+> **Unreleased SDK migration (after v3.0.2):** the branch declares the
+> profile through `hermes_sdk`. Hermes `v1.1.0` is the first stable release
+> shipping the SDK; this branch requires `>= 1.1.0` and must not be installed
+> on older releases such as v1.0.8.
 
 ## Documentation
 
@@ -37,8 +37,8 @@ Start at the [documentation index](docs/index.md): [architecture](docs/architect
 
 ## Requirements
 
-- Hermes Agent shipping the public `hermes_sdk` Python SDK (upstream `main`
-  verified; latest release v1.0.8 does not include it yet).
+- Hermes Agent `>= 1.1.0`, the first stable release shipping the public
+  `hermes_sdk` Python SDK (verified against v1.1.0).
 - The official Antigravity CLI (`agy`) installed and signed in on this host.
   Run `agy` in a terminal to sign in; the plugin never performs that login.
 - Python >= 3.10 for plugin packaging/tests. No third-party Python runtime
