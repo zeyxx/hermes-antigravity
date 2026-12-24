@@ -1,14 +1,15 @@
 # Architecture
 
-`hermes-antigravity` is deliberately thin: it registers a public
-`ProviderProfile` for Hermes and delegates the agent loop to the official
-Antigravity CLI over the Agent Client Protocol (ACP).
+`hermes-antigravity` is deliberately thin: it publishes a public
+`ProviderProfile` through the Hermes Python SDK (`hermes_sdk`) and delegates
+the agent loop to the official Antigravity CLI over the Agent Client Protocol
+(ACP).
 
 ```text
 Hermes chat / CLI / gateway
         │  provider = antigravity-acp
         ▼
-Hermes core: agent.acp_client + ProviderProfile
+Hermes core + hermes_sdk built-in ACP client + ProviderProfile
         │  spawn: agy acp (one process per turn)
         ▼
 Official agy CLI  ── owns sign-in, keyring, model catalogue, native tools
@@ -19,13 +20,24 @@ Google Antigravity service
 
 ## Boundaries
 
-- **Plugin (`acp.py`, `__init__.py`)**: registers the `antigravity-acp` profile
-  and provider metadata. It does not implement OAuth, token storage, an HTTP
-  client, or environment-secret reads.
-- **Hermes core (`agent.acp_client`, `agent/acp_openai_bridge.py`)**: starts
-  `agy acp`, exchanges JSON-RPC messages, serializes Hermes conversation and
-  tool schemas into the prompt, parses `<tool_call>` blocks back into tool
-  calls, and executes Hermes tools such as `write_file` and `terminal`.
+- **Plugin (`acp.py`, `__init__.py`)**: publishes the `antigravity-acp` profile
+  through `hermes_sdk` and supplies its metadata. When the core's `AcpOptions`
+  exposes `mcp_bridge`, the profile enables it and declares Antigravity's
+  native tools for disabling plus `eagerMcpServers` metadata. When the core also
+  supports `bridge_workspace_files`, the profile ships a locked custom agent at
+  `.agents/agents/hermes-bridge/agent.md` (`tools: []`, `inheritMcp: false`) and
+  launches `agy acp --agent hermes-bridge`; older cores get the unchanged
+  `AcpOptions()`. It imports no Hermes core module, implements no
+  OAuth, token storage or HTTP client, and reads no environment variable
+  directly.
+- **Hermes core / SDK (`hermes_sdk` built-in ACP client, `agent/acp_openai_bridge.py`,
+  `agent/acp_mcp_bridge.py`)**: starts `agy acp` and exchanges JSON-RPC messages.
+  In bridge mode it exposes the request's Hermes tools on a per-session loopback
+  MCP server, parks each `tools/call` while Hermes executes the tool, and keeps
+  the ACP prompt alive across the tool round; native ACP tools and FS requests
+  are refused. Without bridge support it falls back to serializing the
+  conversation and tool schemas into the prompt and parsing `<tool_call>`
+  blocks back into Hermes tool calls.
 - **`agy` CLI**: owns login and its own native loop/tools. It advertises the
   live model catalogue through `session/new` and may emit
   `session/request_permission` for its own gated actions.
@@ -34,13 +46,14 @@ Google Antigravity service
 
 - No credentials are stored, read, refreshed, or forwarded by plugin code.
 - No module in the plugin reads `os.environ`; the only legacy variable names
-  retained are a child-environment scrub list for old
-  `ANTIGRAVITY_CLIENT_ID` / `ANTIGRAVITY_CLIENT_SECRET` exports.
+  retained are profile `secret_env_vars` used by the SDK's child-environment
+  policy for old `ANTIGRAVITY_CLIENT_ID` / `ANTIGRAVITY_CLIENT_SECRET` exports.
 - `tools/check_acp_only.py` enforces the boundary: removed direct modules must
   stay absent, no root module may read `os.environ`, and no direct provider
   registration may return.
-- Hermes core resolves `ANTIGRAVITY_ACP_COMMAND` and `ANTIGRAVITY_ACP_ARGS`;
-  the plugin passes no secrets to `agy`.
+- Hermes resolves `ANTIGRAVITY_ACP_COMMAND` and `ANTIGRAVITY_ACP_ARGS` at launch;
+  the profile's own discovery/setup reads them through the SDK's declared-env
+  reader (`optional_env`). The plugin passes no secrets to `agy`.
 
 ## Consequences of the seam
 

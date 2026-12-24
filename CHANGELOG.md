@@ -3,12 +3,36 @@
 All notable changes to `hermes-antigravity`. Versions follow the tags in
 [GitHub Releases](https://github.com/zeyxx/hermes-antigravity/releases).
 
+## Unreleased — fork/talaria: public SDK migration + core MCP bridge
+
+### Changed
+
+- Migrate the fork-aligned `fork/talaria` line to the public `hermes_sdk`
+  model-provider factory (SDK `Plugin` declaration, no
+  `providers.register_provider`, no `providers.base.ProviderProfile` or
+  `agent.acp_client.ACPClient` imports, and no `providers` import in the test
+  runner).
+- Requires Hermes Agent `>= 1.1.0`, the first stable release shipping
+  `hermes_sdk` (verified against `v1.1.0`). Launch overrides
+  (`ANTIGRAVITY_ACP_COMMAND` / `ANTIGRAVITY_ACP_ARGS`) and fork hook names
+  are declared in `optional_env` and resolved through the SDK or paired core.
+- Pairs with `zeyxx/hermes-agent:talaria/dev` @ `def31d7bcbd0` (upstream
+  `v1.1.0` `064c0c9df2` + six fork ACP commits + core MCP bridge).
+- Enable the core Parked-MCP bridge when the core exposes `AcpOptions.mcp_bridge`,
+  `session_meta` and `bridge_workspace_files`: Hermes tools travel over the
+  loopback MCP server and a locked `hermes-bridge` custom agent disables native
+  CLI tools (`tools: []`, `inheritMcp: false`).
+- Preserve fork hooks through the SDK client: `ANTIGRAVITY_ACP_MODE`,
+  `ANTIGRAVITY_ACP_THOUGHT_LEVEL`, `ANTIGRAVITY_ACP_PERMISSION`, event-aware
+  prompt rendering, prompt-result usage and live streaming.
+
 ## [3.1.0] — 2026-12-23
 
 First tagged release of the TALARIA fork line (`fork/talaria`, tag
-`fork-v3.1.0`). Pairs with `zeyxx/hermes-agent:talaria/dev` @ `3a6e1568faf`
+`fork-v3.1.0`), now superseded on the branch by the SDK migration and MCP
+bridge. It paired with `zeyxx/hermes-agent:talaria/dev` @ `3a6e1568faf`
 (upstream `main` `b15b1618534` + six ACP commits); the upstream-aligned
-`main` line remains `v3.0.2`.
+`main` line remained `v3.0.2`.
 
 - ACP session mode (`ANTIGRAVITY_ACP_MODE`), opt-in native permissions
   (`ANTIGRAVITY_ACP_PERMISSION=allow-once`) and `thought_level`

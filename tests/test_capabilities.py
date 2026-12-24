@@ -44,7 +44,7 @@ def test_declared_env_vars_are_registered_on_the_profile():
     assert declared == {
         "ANTIGRAVITY_ACP_MODE", "ANTIGRAVITY_ACP_THOUGHT_LEVEL", "ANTIGRAVITY_ACP_PERMISSION",
     }
-    if _acp.ACPClient is None:
+    if not hasattr(_acp, "antigravity_acp_profile"):
         return
     profile = _acp.antigravity_acp_profile()
     missing = declared - set(profile.env_vars)

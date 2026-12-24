@@ -12,7 +12,7 @@ import json
 
 import acp as _acp
 
-_ACP_AVAILABLE = _acp.ACPClient is not None
+_ACP_AVAILABLE = hasattr(_acp, "antigravity_acp_profile")
 
 
 def _messages() -> list[dict]:
@@ -119,7 +119,10 @@ def test_failed_delegation_is_reported_in_state_block():
 def test_plugin_client_overrides_core_prompt_call():
     if not _ACP_AVAILABLE:
         return
-    assert _acp.AntigravityACPClient._create_chat_completion is not _acp.ACPClient._create_chat_completion
+    client = _acp.antigravity_acp_profile().create_client()
+    assert client is not None
+    assert getattr(client, "_antigravity_prompt_override", False) is True
+    assert callable(client.chat.completions.create)
 
 
 def test_fake_agy_receives_event_aware_prompt():

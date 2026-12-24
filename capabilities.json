@@ -6,8 +6,8 @@
   "paired_core": {
     "repository": "zeyxx/hermes-agent",
     "branch": "talaria/dev",
-    "commit": "3a6e1568fafedc861bb2e892dd52de7dec9d826a",
-    "upstream_base": "b15b1618534a3ae6ae334320a86e7e1141fc865e"
+    "commit": "def31d7bcbd079108bb6319c1cae34da6c05e69d",
+    "upstream_base": "064c0c9df2d1df27a813b5978bcd11fd757dcb2d"
   },
   "scope": "Capabilities of the bridge between Hermes Agent and the official Antigravity CLI (agy acp): this plugin plus the Hermes ACP client/core seam it relies on. A supported feature is implemented; a conditional feature depends on what agy advertises or an explicit opt-in; an unsupported feature is not provided and callers must not assume parity with another provider.",
   "features": {
@@ -49,13 +49,13 @@
     },
     "permission_requests": {
       "status": "conditional",
-      "requires": "ANTIGRAVITY_ACP_PERMISSION=allow-once and the request offers allow_once",
+      "requires": "a non-bridge session, ANTIGRAVITY_ACP_PERMISSION=allow-once and the request offers allow_once",
       "env": "ANTIGRAVITY_ACP_PERMISSION",
-      "note": "Default is cancelled; allow_always is never selected; there is no interactive human approval prompt inside the ACP bridge."
+      "note": "Default is cancelled; allow_once selects the offered option outside the MCP bridge; bridge sessions answer only verified Hermes MCP calls. allow_always is never selected; there is no interactive human approval prompt inside the ACP bridge."
     },
     "tool_bridge": {
       "status": "supported",
-      "note": "Hermes tool schemas and transcript are rendered into prompt text; <tool_call>{...}</tool_call> JSON blocks become OpenAI function calls. Unparseable <tool_call text is kept and warned."
+      "note": "The core Parked-MCP bridge exposes Hermes tools over a loopback MCP server and locks native CLI tools with the hermes-bridge custom agent; on cores without the bridge, prompt-text tool schemas and <tool_call>{...}</tool_call> JSON blocks remain the fallback. Unparseable <tool_call text is kept and warned."
     },
     "subagent_delegation_events": {
       "status": "supported",
@@ -67,9 +67,9 @@
     },
     "native_agy_tools": {
       "status": "conditional",
-      "requires": "the session/request_permission request offers allow_once and ANTIGRAVITY_ACP_PERMISSION=allow-once",
+      "requires": "a non-bridge session where the request offers allow_once, with ANTIGRAVITY_ACP_PERMISSION=allow-once",
       "env": "ANTIGRAVITY_ACP_PERMISSION",
-      "note": "With default settings a gated native agy action is cancelled; prefer the Hermes tool bridge."
+      "note": "The default fork core runs the MCP bridge, which locks native agy tools and cancels their permission requests; with the bridge disabled, allow-once enables gated native actions. Prefer the Hermes tool bridge."
     },
     "session_load_resume": {
       "status": "unsupported",
