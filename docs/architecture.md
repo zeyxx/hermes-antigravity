@@ -21,13 +21,20 @@ Google Antigravity service
 ## Boundaries
 
 - **Plugin (`acp.py`, `__init__.py`)**: publishes the `antigravity-acp` profile
-  through `hermes_sdk` and supplies its metadata. It imports no Hermes core
-  module, implements no OAuth, token storage or HTTP client, and reads no
-  environment variable directly.
-- **Hermes core / SDK (`hermes_sdk` built-in ACP client, `agent/acp_openai_bridge.py`)**:
-  starts `agy acp`, exchanges JSON-RPC messages, serializes Hermes conversation
-  and tool schemas into the prompt, parses `<tool_call>` blocks back into Hermes
-  tool calls, and executes Hermes tools such as `write_file` and `terminal`.
+  through `hermes_sdk` and supplies its metadata. When the core's `AcpOptions`
+  exposes `mcp_bridge`, the profile enables it and declares Antigravity's
+  native tools for disabling plus `eagerMcpServers` metadata; older cores get
+  the unchanged `AcpOptions()`. It imports no Hermes core module, implements no
+  OAuth, token storage or HTTP client, and reads no environment variable
+  directly.
+- **Hermes core / SDK (`hermes_sdk` built-in ACP client, `agent/acp_openai_bridge.py`,
+  `agent/acp_mcp_bridge.py`)**: starts `agy acp` and exchanges JSON-RPC messages.
+  In bridge mode it exposes the request's Hermes tools on a per-session loopback
+  MCP server, parks each `tools/call` while Hermes executes the tool, and keeps
+  the ACP prompt alive across the tool round; native ACP tools and FS requests
+  are refused. Without bridge support it falls back to serializing the
+  conversation and tool schemas into the prompt and parsing `<tool_call>`
+  blocks back into Hermes tool calls.
 - **`agy` CLI**: owns login and its own native loop/tools. It advertises the
   live model catalogue through `session/new` and may emit
   `session/request_permission` for its own gated actions.
