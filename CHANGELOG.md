@@ -3,7 +3,7 @@
 All notable changes to `hermes-antigravity`. Versions follow the tags in
 [GitHub Releases](https://github.com/zeyxx/hermes-antigravity/releases).
 
-## [Unreleased]
+## [3.3.0] — 2026-12-25
 
 ### Added
 

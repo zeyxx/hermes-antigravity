@@ -1,6 +1,6 @@
 name: antigravity
 kind: model-provider
-version: 3.2.0
+version: 3.3.0
 description: Google Antigravity via the official Antigravity CLI (agy acp) - ACP model provider for Hermes Agent
 author: Sovereign Operator
 # Public `hermes_sdk` is shipped from Hermes v1.1.0 onward.

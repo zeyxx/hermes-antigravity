@@ -17,7 +17,7 @@ upstream_dependencies:
     pin_rule: "main (SDK migration after v3.0.2) targets vanilla upstream Hermes core (>= 1.1.0); never merge fork-only hooks into main."
   - repo: zeyxx/hermes-agent
     relation: integrates_with
-    pin_rule: "fork/talaria pairs with talaria/dev (currently def31d7bcbd0); cite exact core SHA and never publish fork-vX.Y.Z tags to PyPI."
+    pin_rule: "fork/talaria pairs with talaria/dev (currently 24fa208aee); cite exact core SHA and never publish fork-vX.Y.Z tags to PyPI."
 verification:
   fast: "python3 tools/check_acp_only.py && python3 tools/run_tests.py"
   full: "PYTHONPATH='.:$HOME/.hermes/hermes-agent' python3 tools/run_tests.py && python3 tools/check_acp_only.py && uvx ruff@0.17.7 check . && hermes plugins validate --json --require-sdk ."
@@ -43,7 +43,7 @@ Two permanent plugin lines are maintained — never cross-contaminate them:
 | Variant | Branch | Core target | Release line | PyPI |
 | --- | --- | --- | --- | --- |
 | Upstream-aligned | `main` | Vanilla `NousResearch/hermes-agent` (`>= 1.1.0`) | `vX.Y.Z` (e.g. `v3.0.2`) | Allowed (maintainer release) |
-| Fork-aligned | `fork/talaria` | `zeyxx/hermes-agent:talaria/dev` | `fork-vX.Y.Z` (e.g. `fork-v3.1.0`) | **Never** (Git tags only) |
+| Fork-aligned | `fork/talaria` | `zeyxx/hermes-agent:talaria/dev` | `fork-vX.Y.Z` (e.g. `fork-v3.2.0`) | **Never** (Git tags only) |
 
 - Keep `main` clean: upstream-compatible changes only, tested against vanilla upstream core.
 - Keep fork-only hooks, qualification artifacts, and paired core tests exclusively on `fork/talaria` (documented in `FORK.md` on that branch).

@@ -14,13 +14,12 @@ dialogue avec le CLI via l'Agent Client Protocol (ACP) à travers le client ACP
 intégré du SDK Python public de Hermes (`hermes_sdk`). Le plugin ne stocke et
 ne lit aucun identifiant : `agy` gère sa propre connexion.
 
-> **Ligne fork (`fork/talaria`, manifeste `3.2.0` — migration SDK + pont MCP).** Cette
-> variante s'appaire à `zeyxx/hermes-agent:talaria/dev` @ `def31d7bcbd0`
-> (amont `v1.1.0` + six commits ACP fork + pont MCP core). Elle conserve les
+> **Ligne fork (`fork/talaria`, manifeste `3.3.0` — migration SDK + pont MCP + switch à chaud `/acp`).** Cette
+> variante s'appaire à `zeyxx/hermes-agent:talaria/dev` @ `24fa208aee`
+> (amont `v1.1.0` + six commits ACP fork + pont MCP core + surcharge runtime `/acp`). Elle conserve les
 > hooks fork : `ANTIGRAVITY_ACP_MODE`, `ANTIGRAVITY_ACP_THOUGHT_LEVEL`,
 > `ANTIGRAVITY_ACP_PERMISSION`, le rendu d'événements du prompt et le pont
-> Parked-MCP quand le core l'expose. Le dernier tag, `fork-v3.1.0`, précède la migration
-> SDK ; la ligne alignée amont reste `main`. La v3.0.0 a retiré l'ancien
+> Parked-MCP quand le core l'expose. Le dernier tag, `fork-v3.2.0`, précède le switch à chaud ; la ligne alignée amont reste `main`. La v3.0.0 a retiré l'ancien
 > transport direct OAuth / Cloud Code Assist : il se présentait comme le client
 > officiel de Google et a conduit à des bannissements de comptes. Utiliser un
 > agent via `agy` reste soumis aux conditions Antigravity de Google.
@@ -36,7 +35,8 @@ Commencer par l'[index de documentation](docs/index.md) : [architecture](docs/ar
 
 - Hermes Agent `>= 1.1.0`, la première release stable livrant le SDK Python
   public `hermes_sdk` (vérifié contre la v1.1.0). La ligne fork s'appaire à
-  `talaria/dev` @ `def31d7bcbd0` pour les hooks fork et le pont MCP.
+  `talaria/dev` @ `24fa208aee` pour les hooks fork, le pont MCP et le switch à
+  chaud `/acp`.
 - Le CLI officiel Antigravity (`agy`) installé et connecté sur la machine.
   Lancez `agy` dans un terminal pour vous connecter ; le plugin ne fait jamais
   cette connexion.
