@@ -81,6 +81,23 @@ The Hermes host resolves command/args through the SDK's profile-scoped reader
 (declared under `optional_env`); the fork session hooks are read by the paired
 core ACP client. Plugin modules never read `os.environ` directly.
 
+### Hot switch (no restart)
+
+With the paired core, change ACP settings for the next turn from the CLI or a
+gateway chat, without editing the gateway environment or restarting it:
+
+```text
+/acp status
+/acp mode plan
+/acp thought xhigh
+/acp reset mode
+```
+
+Overrides are profile-scoped, win over `ANTIGRAVITY_ACP_MODE` /
+`ANTIGRAVITY_ACP_THOUGHT_LEVEL`, and `reset` falls back to the environment or
+agent default. Only values the ACP session advertises are applied. On an older
+core the command is absent and the environment variables remain the only knob.
+
 ## Security boundary
 
 - No credentials are stored, read, or refreshed by this plugin.

@@ -84,6 +84,25 @@ L'hôte Hermes résout command/args via le lecteur limité au profil du SDK
 client ACP du core appairé. Aucun module du plugin ne lit `os.environ`
 directement.
 
+### Switch à chaud (sans redémarrage)
+
+Avec le core appairé, changez les réglages ACP pour le tour suivant depuis le
+CLI ou un chat gateway, sans éditer l'environnement du gateway ni le
+redémarrer :
+
+```text
+/acp status
+/acp mode plan
+/acp thought xhigh
+/acp reset mode
+```
+
+Les surcharges sont limitées au profil, gagnent sur `ANTIGRAVITY_ACP_MODE` /
+`ANTIGRAVITY_ACP_THOUGHT_LEVEL`, et `reset` retombe sur l'environnement ou le
+défaut de l'agent. Seules les valeurs annoncées par la session ACP sont
+appliquées. Sur un core plus ancien la commande est absente et les variables
+d'environnement restent le seul réglage.
+
 ## Frontière de sécurité
 
 - Aucun identifiant n'est stocké, lu ou rafraîchi par ce plugin.

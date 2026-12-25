@@ -96,6 +96,12 @@ with the core fork line.
 - `capabilities.json` (this fork variant) and
   `docs/qualification/2026-12-23-vm120.md`. Product-only qualification
   artifacts; never upstream.
+- ACP hot switch through the paired core: the plugin calls
+  `ACPClient.enable_runtime_overrides()` when the core offers it (feature
+  detection), and the core's `/acp status|mode|thought|reset` command changes
+  profile-scoped overrides for the next turn without editing gateway env vars or
+  restarting. Overrides win over `ANTIGRAVITY_ACP_MODE` /
+  `ANTIGRAVITY_ACP_THOUGHT_LEVEL`; `reset` falls back to the env/default.
 
 The fork-only hook features remain the same product settings as `fork-v3.1.0`:
 session mode (`ANTIGRAVITY_ACP_MODE`) via the `mode_env_var` core hook
@@ -110,8 +116,8 @@ equivalent.
 ## Paired core line (`zeyxx/hermes-agent:talaria/dev`)
 
 `talaria/dev` is upstream `v1.1.0`
-`064c0c9df2d1df27a813b5978bcd11fd757dcb2d` plus six ACP commits and the core
-MCP bridge:
+`064c0c9df2d1df27a813b5978bcd11fd757dcb2d` plus six ACP commits, the core MCP
+bridge and the `/acp` runtime override:
 
 | Core commit | Need | Upstream path / removal condition |
 |---|---|---|
@@ -124,6 +130,20 @@ MCP bridge:
 | `fd98af45d2` | Add loopback MCP bridge for ACP sessions | Fork product need until upstream ships an equivalent |
 | `b17482ef5e` | Stage provider bridge files in the ACP workspace | Paired with the locked `hermes-bridge` agent; remove with the bridge |
 | `def31d7bcb` | Merge PR #2 into `talaria/dev` | Integration merge commit |
+| `8562118de4` | Add `/acp` runtime override store and command for hot-switching session mode/thought level | Fork product need until upstream ships an equivalent; remove when superseded |
+| `24fa208aee` | Merge PR #3 into `talaria/dev` | Integration merge commit |
+
+### Qualification on VM120 (2026-12-25, ACP hot switch)
+
+- Paired core `24fa208aee` (feature commit `8562118de4`): plugin **66/66**
+  (including the feature-detection hook test), `tools/check_acp_only.py` OK,
+  `hermes plugins validate --json --require-sdk` OK (16 checks).
+- Paired core targeted suites **81 passed**
+  (`test_acp_command.py`, `test_acp_client.py`, `test_commands.py`,
+  `test_slash_exec_verdicts.py`, `test_gateway_command_parity.py`,
+  `test_desktop_slash_registry.py`, `test_docs_drift.py`).
+- Core `scripts/check --base fork/talaria/dev --changed`: 21 checks ok;
+  `scripts/run_tests.sh` on changed test files: 81 passed.
 
 ### Qualification on VM120 (2026-12-24, branch repair)
 
@@ -154,7 +174,7 @@ head → `archive/plugin-pr102-8e6b2cf`.
 - Rebase `fork/talaria` onto `main` after every `main` release; update the paired
   core SHA here and in `capabilities.json`.
 - Versioning: `main` releases stay plain `vX.Y.Z` (currently `v3.0.2`). Fork
-  releases use `fork-vX.Y.Z` tags (manifest `3.2.0`; last tag `fork-v3.1.0`),
+  releases use `fork-vX.Y.Z` tags (manifest `3.2.0`; last tag `fork-v3.2.0`),
   bump `plugin.yaml`
   and `pyproject.toml` in lockstep, pass the fork release workflow against the
   paired core, and never publish to PyPI. Record the paired core commit here and

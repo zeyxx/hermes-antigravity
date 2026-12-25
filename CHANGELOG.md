@@ -3,6 +3,18 @@
 All notable changes to `hermes-antigravity`. Versions follow the tags in
 [GitHub Releases](https://github.com/zeyxx/hermes-antigravity/releases).
 
+## [Unreleased]
+
+### Added
+
+- ACP hot switch via the paired core's `/acp` command (`status`, `mode <id>`,
+  `thought <level>`, `reset [mode|thought]`): profile-scoped overrides apply on
+  the next ACP turn without editing gateway environment variables or restarting
+  the gateway. The plugin enables `ACPClient.enable_runtime_overrides()` by
+  feature detection; overrides win over `ANTIGRAVITY_ACP_MODE` /
+  `ANTIGRAVITY_ACP_THOUGHT_LEVEL` and reset falls back to env/default.
+- Pairs with `zeyxx/hermes-agent:talaria/dev` @ `24fa208aee`.
+
 ## [3.2.0] — 2026-12-25
 
 ### Changed
