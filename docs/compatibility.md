@@ -4,7 +4,7 @@
 
 | Component | Requirement / tested values |
 |---|---|
-| Plugin | `hermes-antigravity` on `fork/talaria` (manifest `3.1.0`, unreleased SDK migration + MCP bridge; last fork tag `fork-v3.1.0` predates both) |
+| Plugin | `hermes-antigravity` on `fork/talaria` (manifest `3.2.0`: SDK migration + MCP bridge; last fork tag `fork-v3.1.0` predates both) |
 | Variant | `fork/talaria` paired with `zeyxx/hermes-agent:talaria/dev` @ `def31d7bcbd08` (upstream `v1.1.0` `064c0c9df2` + six fork ACP commits + core MCP bridge); upstream-aligned line is `main` |
 | Hermes Agent | `>= 1.1.0`; verified against v1.1.0 `064c0c9df2` shipping `hermes_sdk`; bridge and fork hooks verified against the paired core `def31d7bcbd08` |
 | Python | `>= 3.10` (plugin code); test host ran Python 3.14.9 |

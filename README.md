@@ -14,13 +14,13 @@ Hermes talks to the CLI over the Agent Client Protocol (ACP) through the public
 Hermes Python SDK's built-in ACP client (`hermes_sdk`). The plugin stores and
 reads no credential; `agy` owns its own sign-in.
 
-> **Fork line (`fork/talaria`, unreleased SDK migration + MCP bridge).** This
+> **Fork line (`fork/talaria`, manifest `3.2.0` — SDK migration + MCP bridge).** This
 > variant pairs with `zeyxx/hermes-agent:talaria/dev` @ `def31d7bcbd0` (upstream
 > `v1.1.0` + six fork ACP commits + core MCP bridge). It keeps the fork hooks:
 > `ANTIGRAVITY_ACP_MODE`, `ANTIGRAVITY_ACP_THOUGHT_LEVEL`,
 > `ANTIGRAVITY_ACP_PERMISSION`, event-aware prompt rendering, and the core
-> Parked-MCP bridge when the core exposes it. The tagged `fork-v3.1.0` release
-> predates the SDK migration; the upstream-aligned line is `main`. v3.0.0
+> Parked-MCP bridge when the core exposes it. The last tagged release,
+> `fork-v3.1.0`, predates the SDK migration; the upstream-aligned line is `main`. v3.0.0
 > removed the previous direct-OAuth / Cloud Code Assist transport: it presented
 > itself as Google's official client and led to account bans. Running agents
 > through `agy` remains subject to Google's Antigravity terms.
