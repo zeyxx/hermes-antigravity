@@ -14,12 +14,12 @@ dialogue avec le CLI via l'Agent Client Protocol (ACP) à travers le client ACP
 intégré du SDK Python public de Hermes (`hermes_sdk`). Le plugin ne stocke et
 ne lit aucun identifiant : `agy` gère sa propre connexion.
 
-> **Ligne fork (`fork/talaria`, migration SDK + pont MCP non publiés).** Cette
+> **Ligne fork (`fork/talaria`, manifeste `3.2.0` — migration SDK + pont MCP).** Cette
 > variante s'appaire à `zeyxx/hermes-agent:talaria/dev` @ `def31d7bcbd0`
 > (amont `v1.1.0` + six commits ACP fork + pont MCP core). Elle conserve les
 > hooks fork : `ANTIGRAVITY_ACP_MODE`, `ANTIGRAVITY_ACP_THOUGHT_LEVEL`,
 > `ANTIGRAVITY_ACP_PERMISSION`, le rendu d'événements du prompt et le pont
-> Parked-MCP quand le core l'expose. Le tag `fork-v3.1.0` précède la migration
+> Parked-MCP quand le core l'expose. Le dernier tag, `fork-v3.1.0`, précède la migration
 > SDK ; la ligne alignée amont reste `main`. La v3.0.0 a retiré l'ancien
 > transport direct OAuth / Cloud Code Assist : il se présentait comme le client
 > officiel de Google et a conduit à des bannissements de comptes. Utiliser un

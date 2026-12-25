@@ -3,7 +3,7 @@
 All notable changes to `hermes-antigravity`. Versions follow the tags in
 [GitHub Releases](https://github.com/zeyxx/hermes-antigravity/releases).
 
-## Unreleased — fork/talaria: public SDK migration + core MCP bridge
+## [3.2.0] — 2026-12-25
 
 ### Changed
 

@@ -75,7 +75,7 @@ Two maintained variants of this plugin:
 | Variant | Branch | Core it targets | State |
 |---|---|---|---|
 | Upstream-aligned | `main` | public `NousResearch/hermes-agent` (`>= 1.1.0`, tested against `v1.1.0` `064c0c9df2`) | release line `v3.0.2` predates the SDK migration; branch carries only upstream-compatible changes |
-| Fork-aligned | `fork/talaria` | `zeyxx/hermes-agent:talaria/dev` @ `def31d7bcbd0` (upstream `v1.1.0` `064c0c9df2` + six ACP commits + core MCP bridge) | last tag `fork-v3.1.0` predates the SDK migration; branch carries unreleased SDK migration + MCP bridge + fork hooks |
+| Fork-aligned | `fork/talaria` | `zeyxx/hermes-agent:talaria/dev` @ `def31d7bcbd0` (upstream `v1.1.0` `064c0c9df2` + six ACP commits + core MCP bridge) | manifest `3.2.0` carries SDK migration + MCP bridge + fork hooks; last tag `fork-v3.1.0` predates both |
 
 `main` stays clean: do not merge fork-only hooks or fork-only feature tests into
 it. An upstream-compatible feature goes to `main` through a PR and must pass its
@@ -154,7 +154,8 @@ head → `archive/plugin-pr102-8e6b2cf`.
 - Rebase `fork/talaria` onto `main` after every `main` release; update the paired
   core SHA here and in `capabilities.json`.
 - Versioning: `main` releases stay plain `vX.Y.Z` (currently `v3.0.2`). Fork
-  releases use `fork-vX.Y.Z` tags (`fork-v3.1.0` current), bump `plugin.yaml`
+  releases use `fork-vX.Y.Z` tags (manifest `3.2.0`; last tag `fork-v3.1.0`),
+  bump `plugin.yaml`
   and `pyproject.toml` in lockstep, pass the fork release workflow against the
   paired core, and never publish to PyPI. Record the paired core commit here and
   in `capabilities.json`.
