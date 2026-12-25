@@ -4,9 +4,9 @@
 
 | Component | Requirement / tested values |
 |---|---|
-| Plugin | `hermes-antigravity` on `fork/talaria` (manifest `3.2.0`: SDK migration + MCP bridge; last fork tag `fork-v3.1.0` predates both) |
-| Variant | `fork/talaria` paired with `zeyxx/hermes-agent:talaria/dev` @ `def31d7bcbd08` (upstream `v1.1.0` `064c0c9df2` + six fork ACP commits + core MCP bridge); upstream-aligned line is `main` |
-| Hermes Agent | `>= 1.1.0`; verified against v1.1.0 `064c0c9df2` shipping `hermes_sdk`; bridge and fork hooks verified against the paired core `def31d7bcbd08` |
+| Plugin | `hermes-antigravity` on `fork/talaria` (manifest `3.2.0`: SDK migration + MCP bridge; branch also carries the `/acp` hot-switch hook for the updated paired core; last fork tag `fork-v3.2.0`) |
+| Variant | `fork/talaria` paired with `zeyxx/hermes-agent:talaria/dev` @ `24fa208aeecc` (upstream `v1.1.0` `064c0c9df2` + six fork ACP commits + core MCP bridge + `/acp` runtime override); upstream-aligned line is `main` |
+| Hermes Agent | `>= 1.1.0`; verified against v1.1.0 `064c0c9df2` shipping `hermes_sdk`; bridge, fork hooks and hot switch verified against the paired core `24fa208aeecc` |
 | Python | `>= 3.10` (plugin code); test host ran Python 3.14.9 |
 | Antigravity CLI | official `agy` binary on `PATH` (or `ANTIGRAVITY_ACP_COMMAND`); tested with **1.6.3**, **1.6.0**, **1.6.1** and earlier 1.5.x |
 | Sign-in | `agy` owns it; run `agy` interactively once on the host. The plugin never performs login. |
@@ -58,6 +58,12 @@ hermes chat --provider antigravity-acp -m gemini-4-hydrogen -q "Hello"
   the session advertises (`low`, `medium`, `high`, `xhigh`; default: agent
   default). `ANTIGRAVITY_ACP_MODE` selects an advertised session mode
   (`default`, `accept-edits`, `auto`, `plan`); unknown values are ignored.
+- **Hot switch:** with the paired core, `/acp mode <id>` and
+  `/acp thought <level>` override those environment defaults for the next ACP
+  turn in the CLI or gateway chat without a restart; `/acp status` shows the
+  active overrides and `/acp reset [mode|thought]` falls back to the
+  environment/default. Overrides are profile-scoped and only values the session
+  advertises are applied.
 - There is no static fallback catalogue in the plugin; the list comes from
   `session/new`.
 

@@ -20,6 +20,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import acp as _acp
 from providers import get_provider_profile, register_provider
@@ -247,6 +248,33 @@ def test_create_client_accepts_client_kwargs():
     assert client._acp_args == ["acp"]
     assert client.label == "Antigravity ACP"
     assert client.base_url == "acp://antigravity-acp"
+
+
+def test_create_client_enables_runtime_overrides_only_when_core_offers_the_hook():
+    if not _ACP_AVAILABLE:
+        return
+
+    class _FakeClient:
+        def __init__(self, with_hook: bool):
+            self.label = ""
+            self.missing_command_hint = ""
+            self.auth_required_hint = ""
+            self.unsupported_transport_hint = ""
+            self.chat = SimpleNamespace(completions=SimpleNamespace(create=lambda **kwargs: None))
+            self.calls = []
+            if with_hook:
+                self.enable_runtime_overrides = lambda: self.calls.append("enabled")
+
+    original = _acp.ProviderProfile.create_client
+    try:
+        for with_hook in (True, False):
+            fake = _FakeClient(with_hook)
+            _acp.ProviderProfile.create_client = lambda self, **kwargs: fake
+            client = _profile().create_client(command="x", args=[])
+            assert client is fake
+            assert fake.calls == (["enabled"] if with_hook else [])
+    finally:
+        _acp.ProviderProfile.create_client = original
 
 
 # ── Task 4: model catalogue through discover_models ───────────────────

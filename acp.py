@@ -526,6 +526,10 @@ class AntigravityACPProfile(ProviderProfile):
         client.mode_env_var = "ANTIGRAVITY_ACP_MODE"
         client.thought_level_env_var = "ANTIGRAVITY_ACP_THOUGHT_LEVEL"
         client.permission_env_var = "ANTIGRAVITY_ACP_PERMISSION"
+        # Feature-detected fork hook: let /acp runtime overrides win over the env vars above.
+        enable_runtime_overrides = getattr(client, "enable_runtime_overrides", None)
+        if callable(enable_runtime_overrides):
+            enable_runtime_overrides()
         # Fork event-aware prompt renderer, layered over the SDK-built ACP client.
         client._antigravity_core_create = client.chat.completions.create
         override = MethodType(_antigravity_create_chat_completion, client)
