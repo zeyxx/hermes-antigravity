@@ -84,10 +84,19 @@ L'hôte Hermes résout command/args via le lecteur limité au profil du SDK
 client ACP du core appairé. Aucun module du plugin ne lit `os.environ`
 directement.
 
-Sous Linux, si `DBUS_SESSION_BUS_ADDRESS` est défini pour le profil Hermes,
+Quand `DBUS_SESSION_BUS_ADDRESS` est défini pour le profil Hermes,
 le SDK le transmet au sous-processus ACP d’Antigravity pour que `agy` accède
 au trousseau de session. Cela ne démarre ni ne déverrouille le trousseau et
-ne modifie pas les règles d’environnement des autres fournisseurs.
+ne modifie pas les règles d’environnement des autres fournisseurs ; leurs
+propres règles peuvent néanmoins transmettre une adresse de bus. Un trousseau
+accessible et déverrouillé peut exposer des identifiants à `agy`.
+
+Définissez une adresse valide et non vide pour le profil utilisé, ou laissez-la
+absente. Certains cœurs transmettent une valeur vide ; son effet sur `agy` n'a pas
+été vérifié. En mode multiprofil, le profil utilisé doit fournir sa propre
+adresse de bus. Hors mode multiprofil, le SDK peut utiliser l'environnement du
+processus. Le plugin ne déduit pas d'adresse de `XDG_RUNTIME_DIR`. L'accès au
+bus de session peut aussi exposer à `agy` les autres services de ce bus.
 
 ### Switch à chaud (sans redémarrage)
 

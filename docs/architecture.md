@@ -53,7 +53,11 @@ Google Antigravity service
   registration may return.
 - Hermes resolves `ANTIGRAVITY_ACP_COMMAND` and `ANTIGRAVITY_ACP_ARGS` at launch;
   the profile's own discovery/setup reads them through the SDK's declared-env
-  reader (`optional_env`). The plugin passes no secrets to `agy`.
+  reader (`optional_env`). The SDK also forwards the declared
+  `DBUS_SESSION_BUS_ADDRESS` to this provider's process when available. That
+  address is not a credential, but it can give `agy` access to an unlocked
+  keyring. It does not change other providers' environment policies.
+  The plugin does not pass credential values to `agy` directly.
 
 ## Consequences of the seam
 

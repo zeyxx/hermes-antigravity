@@ -82,10 +82,18 @@ The Hermes host resolves command/args through the SDK's profile-scoped reader
 (declared under `optional_env`); the fork session hooks are read by the paired
 core ACP client. Plugin modules never read `os.environ` directly.
 
-On Linux, if the Hermes profile has `DBUS_SESSION_BUS_ADDRESS` set, the SDK
+Where `DBUS_SESSION_BUS_ADDRESS` is set for the Hermes profile, the SDK
 forwards it to Antigravity's ACP subprocess so `agy` can reach the session
 keyring. This does not start or unlock a keyring, and does not change the
-environment policy for other providers.
+environment policy for other providers; their own policies may still pass a bus
+address. An accessible, unlocked keyring can expose credentials to `agy`.
+
+Set a valid, non-empty address for the serving profile, or leave it unset. Some
+cores pass an empty value through; its effect on `agy` has not been
+verified. In multiplexed setups, the serving profile must supply its own bus
+address. Outside multiplexing, the SDK can fall back to the process environment.
+This plugin does not derive an address from `XDG_RUNTIME_DIR`. Access to the
+session bus can also expose other services on that bus to `agy`.
 
 ### Hot switch (no restart)
 

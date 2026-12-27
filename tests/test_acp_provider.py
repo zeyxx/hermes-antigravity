@@ -12,6 +12,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import logging
 import os
 import shlex
 import subprocess
@@ -21,6 +22,7 @@ import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import acp as _acp
 from providers import get_provider_profile, register_provider
@@ -278,6 +280,117 @@ def test_create_client_enables_runtime_overrides_only_when_core_offers_the_hook(
 
 
 # ── Task 4: model catalogue through discover_models ───────────────────
+def _assert_unscoped_access_propagates(method_name):
+    from hermes_sdk.models import UnscopedSecretError
+
+    profile = _profile()
+    error = UnscopedSecretError("DBUS_SESSION_BUS_ADDRESS", "unscoped test access")
+    with patch.object(profile, "create_client", side_effect=error):
+        try:
+            getattr(profile, method_name)()
+        except UnscopedSecretError as exc:
+            assert exc is error
+        else:
+            raise AssertionError(f"{method_name} swallowed an unscoped profile access")
+
+
+def test_discover_models_propagates_unscoped_access():
+    _assert_unscoped_access_propagates("discover_models")
+
+
+def test_fetch_models_propagates_unscoped_access():
+    _assert_unscoped_access_propagates("fetch_models")
+
+
+def test_setup_status_propagates_unscoped_access():
+    _assert_unscoped_access_propagates("setup_status")
+
+
+def test_discover_models_logs_host_failure_without_exception_contents():
+    profile = _profile()
+
+    def fail():
+        raise ValueError("synthetic sensitive detail")
+
+    client = SimpleNamespace(list_models=fail)
+    profile_logger = logging.getLogger(profile.__class__.__module__)
+    with patch.object(profile, "create_client", return_value=client), patch.object(profile_logger, "warning") as warning:
+        assert profile.discover_models() == []
+    assert warning.call_count == 1
+    assert "ValueError" in str(warning.call_args)
+    assert "synthetic sensitive detail" not in str(warning.call_args)
+
+
+def test_fetch_models_logs_unexpected_discovery_failure():
+    profile = _profile()
+    profile_logger = logging.getLogger(profile.__class__.__module__)
+    with patch.object(profile, "discover_models", side_effect=ValueError("synthetic sensitive detail")), \
+            patch.object(profile_logger, "warning") as warning:
+        assert profile.fetch_models() is None
+    assert warning.call_count == 1
+    assert "ValueError" in str(warning.call_args)
+    assert "synthetic sensitive detail" not in str(warning.call_args)
+
+
+def test_setup_status_reports_client_creation_failure_without_leaking_details():
+    profile = _profile()
+    with patch.object(profile, "create_client", side_effect=ValueError("synthetic sensitive detail")):
+        status = profile.setup_status()
+    assert status["logged_in"] is None
+    assert status["available"] is None
+    assert ACP_SIGNIN_HINT not in status["detail"]
+    assert "ValueError" in status["detail"]
+    assert "synthetic sensitive detail" not in status["detail"]
+
+
+def test_setup_status_does_not_report_host_failure_as_signed_out():
+    profile = _profile()
+
+    def fail():
+        raise ValueError("synthetic sensitive detail")
+
+    client = SimpleNamespace(_acp_command="agy", list_models=fail)
+    with patch.object(profile, "create_client", return_value=client), patch.object(_acp.shutil, "which", return_value="agy"):
+        status = profile.setup_status()
+    assert status["logged_in"] is None
+    assert status["available"] is None
+    assert ACP_SIGNIN_HINT not in status["detail"]
+    assert "ValueError" in status["detail"]
+    assert "synthetic sensitive detail" not in status["detail"]
+
+
+def test_setup_status_does_not_classify_client_creation_error_as_authentication():
+    profile = _profile()
+    with patch.object(profile, "create_client", side_effect=ValueError(ACP_SIGNIN_HINT)):
+        status = profile.setup_status()
+    assert status["logged_in"] is None
+    assert status["available"] is None
+    assert ACP_SIGNIN_HINT not in status["detail"]
+
+
+def test_setup_status_does_not_classify_client_value_error_as_authentication():
+    profile = _profile()
+    client = SimpleNamespace(_acp_command="agy", list_models=lambda: (_ for _ in ()).throw(ValueError(ACP_SIGNIN_HINT)))
+    with patch.object(profile, "create_client", return_value=client), patch.object(_acp.shutil, "which", return_value="agy"):
+        status = profile.setup_status()
+    assert status["logged_in"] is None
+    assert ACP_SIGNIN_HINT not in status["detail"]
+
+
+def test_setup_status_reports_authentication_failure():
+    profile = _profile()
+
+    def fail():
+        raise RuntimeError(ACP_SIGNIN_HINT)
+
+    client = SimpleNamespace(_acp_command="agy", list_models=fail)
+    with patch.object(profile, "create_client", return_value=client), patch.object(_acp.shutil, "which", return_value="agy"):
+        status = profile.setup_status()
+    assert status["available"] is True
+    assert status["logged_in"] is False
+    assert status["detail"] == ACP_SIGNIN_HINT
+
+
 def test_discover_models_returns_acp_ids_without_placeholder():
     if not _ACP_AVAILABLE:
         return
@@ -547,6 +660,24 @@ def test_setup_status_reports_signed_in_cli():
     assert status["available"] is True
     assert status["logged_in"] is True
     assert status["detail"].startswith("Antigravity CLI signed in")
+
+
+def test_early_exit_error_does_not_misclassify_keyring_failure():
+    if not _ACP_AVAILABLE:
+        return
+    client = _profile().create_client(acp_command="agy", acp_args=["acp"])
+    assert client.early_exit_error("dbus: failed to unlock login keyring") is None
+
+
+def test_early_exit_error_maps_specific_authentication_messages():
+    if not _ACP_AVAILABLE:
+        return
+    client = _profile().create_client(acp_command="agy", acp_args=["acp"])
+    for message in ("Authentication required", "Please sign in", "Sign in to continue", "Login expired"):
+        assert ACP_SIGNIN_HINT in (client.early_exit_error(message) or ""), message
+    for message in ("failed to unlock login keyring", "login keyring unavailable",
+                    "dbus: authentication required", "proxy: unauthenticated"):
+        assert client.early_exit_error(message) is None, message
 
 
 def test_early_exit_error_maps_signed_out_stderr():
