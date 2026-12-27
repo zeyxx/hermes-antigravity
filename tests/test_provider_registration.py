@@ -2,8 +2,12 @@
 from __future__ import annotations
 
 import importlib.util
+import json
+import os
+import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -37,6 +41,94 @@ def test_only_the_acp_provider_is_published():
     assert profile.auth_type == "external_process"
     assert profile.process_command == "agy"
     assert profile.use_builtin_acp is True
+
+
+def test_antigravity_forwards_dbus_without_ssh_markers():
+    from hermes_cli.plugin_sdk.model_publish import publish_profiles
+    from hermes_sdk.models import AcpOptions
+    from hermes_sdk.providers import ProviderProfile
+
+    profiles = []
+    publish_profiles(_load_repo_package("agy_dbus_probe"), profiles.append)
+    client = profiles[0].create_client(acp_command="agy", acp_args=["acp"])
+    other = ProviderProfile(
+        name="other-acp", auth_type="external_process", use_builtin_acp=True,
+        process_command="other", acp_options=AcpOptions(),
+    ).create_client()
+    address = "unix:path=/nonexistent/antigravity-test-bus"
+    home = os.environ["HERMES_HOME"]
+    parent = {"HOME": home, "USERPROFILE": home, "HERMES_HOME": home,
+              "DBUS_SESSION_BUS_ADDRESS": address, "SSH_CONNECTION": "test-only", "SSH_AUTH_SOCK": "test-only"}
+    with patch.dict(os.environ, parent, clear=True):
+        child = client._process_env()
+        assert child.get("DBUS_SESSION_BUS_ADDRESS") == address
+        assert "SSH_CONNECTION" not in child
+        assert "SSH_AUTH_SOCK" not in child
+        assert "DBUS_SESSION_BUS_ADDRESS" not in other._process_env()
+        code = (
+            "import json,os; print(json.dumps({"
+            "'dbus': os.environ.get('DBUS_SESSION_BUS_ADDRESS') == " + repr(address) + ","
+            "'ssh': any(k in os.environ for k in ('SSH_CONNECTION','SSH_AUTH_SOCK'))}))"
+        )
+        probe = subprocess.run([sys.executable, "-c", code], env=child, capture_output=True, text=True, check=True)
+        assert json.loads(probe.stdout) == {"dbus": True, "ssh": False}
+    with patch.dict(os.environ, {"HOME": home, "USERPROFILE": home, "HERMES_HOME": home}, clear=True):
+        assert "DBUS_SESSION_BUS_ADDRESS" not in client._process_env()
+
+
+def test_antigravity_spawn_receives_only_declared_bus_context():
+    from hermes_cli.plugin_sdk.model_publish import publish_profiles
+
+    profiles = []
+    publish_profiles(_load_repo_package("agy_spawn_probe"), profiles.append)
+    code = (
+        "import json,os; print(json.dumps({"
+        "'bus': os.environ.get('DBUS_SESSION_BUS_ADDRESS') == 'unix:path=/synthetic',"
+        "'ssh': any(k in os.environ for k in ('SSH_CONNECTION','SSH_AUTH_SOCK')),"
+        "'key': 'OPENAI_API_KEY' in os.environ}))"
+    )
+    home = os.environ["HERMES_HOME"]
+    parent = {"HOME": home, "USERPROFILE": home, "HERMES_HOME": home,
+              "DBUS_SESSION_BUS_ADDRESS": "unix:path=/synthetic", "SSH_CONNECTION": "marker",
+              "SSH_AUTH_SOCK": "marker", "OPENAI_API_KEY": "synthetic"}
+    with patch.dict(os.environ, parent, clear=True):
+        client = profiles[0].create_client(acp_command=sys.executable, acp_args=["-c", code])
+        proc = client._spawn()
+        try:
+            stdout, _ = proc.communicate(timeout=10)
+            assert proc.returncode == 0
+            assert json.loads(stdout) == {"bus": True, "ssh": False, "key": False}
+        finally:
+            client.close()
+
+
+def test_antigravity_spawn_uses_only_the_serving_profile_bus():
+    import tempfile
+    from agent.runtime_scope import bind_state, scope_for_profile
+    from agent.secret_scope import reset_multiplex_context, set_multiplex_context
+    from hermes_cli.plugin_sdk.model_publish import publish_profiles
+
+    profiles = []
+    publish_profiles(_load_repo_package("agy_multiplex_probe"), profiles.append)
+    code = "import json,os; print(json.dumps(os.environ.get('DBUS_SESSION_BUS_ADDRESS')))"
+    token = set_multiplex_context(True)
+    try:
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {"DBUS_SESSION_BUS_ADDRESS": "unix:path=/launch"}):
+            for name, secrets, expected in (
+                ("a", {"DBUS_SESSION_BUS_ADDRESS": "unix:path=/profile-a"}, "unix:path=/profile-a"),
+                ("b", {}, None),
+            ):
+                with bind_state(scope_for_profile(Path(root) / name), secrets=secrets, terminal=False):
+                    client = profiles[0].create_client(acp_command=sys.executable, acp_args=["-c", code])
+                    proc = client._spawn()
+                    try:
+                        stdout, _ = proc.communicate(timeout=10)
+                        assert proc.returncode == 0
+                        assert json.loads(stdout) == expected
+                    finally:
+                        client.close()
+    finally:
+        reset_multiplex_context(token)
 
 
 def test_plugin_code_reads_no_environment_secrets():

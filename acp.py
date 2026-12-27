@@ -30,7 +30,7 @@ from dataclasses import fields as _dataclass_fields
 from types import MethodType, SimpleNamespace
 from typing import Any
 
-from hermes_sdk.models import AcpOptions
+from hermes_sdk.models import AcpOptions, UnscopedSecretError
 from hermes_sdk.providers import ProviderProfile
 
 logger = logging.getLogger(__name__)
@@ -39,7 +39,10 @@ ACP_SIGNIN_HINT = (
     "antigravity-acp has no Hermes-side sign-in: the official Antigravity CLI owns it. "
     "Run `agy login` in a terminal to sign in, then use the provider."
 )
-_ACP_UNSIGNED_MARKERS = ("not logged in", "sign in", "sign-in", "login", "unauthenticated")
+_ACP_UNSIGNED_MARKERS = (
+    "not logged in", "not signed in", "sign in required", "sign-in required", "login required",
+    "unauthenticated", "authentication required", "please sign in", "sign in to continue", "login expired",
+)
 
 # Antigravity native tools disabled in legacy bridge mode so execution stays in Hermes. The
 # list is the measured agy 1.5.2 / 1.5.15 matrix also carried by rhgo1749/hermes-antigravity-acp
@@ -491,9 +494,13 @@ class AntigravityACPProfile(ProviderProfile):
 
     def _early_exit_error(self, stderr_text: str) -> str | None:
         """Name the sign-in fix when the CLI exits before answering, signed out."""
-        text = (stderr_text or "").lower()
-        if any(marker in text for marker in _ACP_UNSIGNED_MARKERS):
-            return f"Antigravity ACP: {ACP_SIGNIN_HINT}"
+        lines = (stderr_text or "").lower().splitlines()
+        for line in lines:
+            # Authentication failures from these components are not evidence of an agy sign-out.
+            if any(component in line for component in ("dbus", "d-bus", "keyring", "polkit", "proxy")):
+                continue
+            if any(marker in line for marker in _ACP_UNSIGNED_MARKERS):
+                return f"Antigravity ACP: {ACP_SIGNIN_HINT}"
         return None
 
     def create_client(self, **client_kwargs: Any) -> Any:
@@ -546,7 +553,11 @@ class AntigravityACPProfile(ProviderProfile):
         """
         try:
             models = self.create_client().list_models()
-        except Exception:
+        except UnscopedSecretError:
+            raise
+        except Exception as exc:
+            # Exception messages may contain runtime environment data.
+            logger.warning("Antigravity ACP model discovery failed (%s)", type(exc).__name__)
             return []
         return [{"id": model_id, "label": model_id} for model_id in models]
 
@@ -554,28 +565,45 @@ class AntigravityACPProfile(ProviderProfile):
         """Live catalog for Hermes' picker (``/model`` and Desktop), via ``session/new``."""
         try:
             rows = self.discover_models()
-        except Exception:
+        except UnscopedSecretError:
+            raise
+        except Exception as exc:
+            logger.warning("Antigravity ACP model discovery failed (%s)", type(exc).__name__)
             return None
         return [row["id"] for row in rows] or None
 
     def setup_status(self, **_: Any) -> dict[str, Any]:
         """Whether ``agy`` is on PATH and answers an ACP session (spawns the CLI once)."""
-        client = self.create_client()
-        command = client._acp_command
-        if shutil.which(command) is None:
-            return {
-                "available": False,
-                "logged_in": False,
-                "detail": f"`{command}` was not found on PATH — install the Antigravity CLI.",
-                "login_command": None,
-            }
+        checking_session = False
         try:
+            client = self.create_client()
+            command = client._acp_command
+            if shutil.which(command) is None:
+                return {
+                    "available": False,
+                    "logged_in": False,
+                    "detail": f"`{command}` was not found on PATH — install the Antigravity CLI.",
+                    "login_command": None,
+                }
+            checking_session = True
             models = client.list_models()
+        except UnscopedSecretError:
+            raise
         except Exception as exc:
+            # The ACP client raises RuntimeError for its explicit authentication hint.
+            if checking_session and type(exc) is RuntimeError and ACP_SIGNIN_HINT in str(exc):
+                return {
+                    "available": True,
+                    "logged_in": False,
+                    "detail": ACP_SIGNIN_HINT,
+                    "login_command": None,
+                }
+            logger.warning("Antigravity ACP setup check failed (%s)", type(exc).__name__)
             return {
-                "available": True,
-                "logged_in": False,
-                "detail": f"{ACP_SIGNIN_HINT} ({exc})",
+                "available": None,
+                "logged_in": None,
+                "detail": f"Antigravity ACP setup check failed ({type(exc).__name__}); "
+                          "check the provider configuration and host logs.",
                 "login_command": None,
             }
         return {

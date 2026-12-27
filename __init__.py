@@ -19,6 +19,8 @@ def build_profile(services: object) -> object:
     """SDK model-provider factory: keep the profile's declared-env reader bound."""
     profile = antigravity_acp_profile()
     profile.services = services
+    # Let the official ACP child reach a session keyring without inheriting the shell environment.
+    profile.acp_keep_env = ("DBUS_SESSION_BUS_ADDRESS",)
     return profile
 
 

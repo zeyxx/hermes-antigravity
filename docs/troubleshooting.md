@@ -48,9 +48,13 @@ the id is not offered and falls back to the session default. Check the latest
 The plugin delegates login entirely to `agy`. Run `agy` once as the same Unix
 user and verify the keyring/file-storage backend is available to the gateway's
 environment. A systemd user unit that lacks a desktop session or SSH
-environment may not reach the same keyring; fix the service environment or
-configure `agy`'s documented storage backend. Never copy credential files into
-the plugin or paste tokens into an issue.
+environment may not reach the same keyring. The provider requests the session
+bus address through the SDK; `XDG_RUNTIME_DIR` alone is not used to derive it.
+Use a nonempty `DBUS_SESSION_BUS_ADDRESS` or leave it unset; older cores can
+forward an empty value, whose effect on `agy` is not established. In multiplexed
+setups, check the address source for the selected profile. An unlocked keyring
+on that bus can be accessed by `agy`. Never copy credential files into the
+plugin or paste tokens into an issue.
 
 ## Gateway does not pick up a config/plugin change
 
