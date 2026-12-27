@@ -82,6 +82,11 @@ The Hermes host resolves command/args through the SDK's profile-scoped reader
 (declared under `optional_env`); the fork session hooks are read by the paired
 core ACP client. Plugin modules never read `os.environ` directly.
 
+On Linux, if the Hermes profile has `DBUS_SESSION_BUS_ADDRESS` set, the SDK
+forwards it to Antigravity's ACP subprocess so `agy` can reach the session
+keyring. This does not start or unlock a keyring, and does not change the
+environment policy for other providers.
+
 ### Hot switch (no restart)
 
 With the paired core, change ACP settings for the next turn from the CLI or a

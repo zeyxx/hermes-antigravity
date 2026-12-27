@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -37,6 +39,25 @@ def test_only_the_acp_provider_is_published():
     assert profile.auth_type == "external_process"
     assert profile.process_command == "agy"
     assert profile.use_builtin_acp is True
+
+
+def test_dbus_address_reaches_only_the_antigravity_acp_child():
+    from hermes_cli.plugin_sdk.model_host import process_env
+    from hermes_cli.plugin_sdk.model_publish import publish_profiles
+
+    profiles = []
+    publish_profiles(_load_repo_package("agy_dbus_probe"), profiles.append)
+    client = profiles[0].create_client(acp_command="agy", acp_args=["acp"])
+    # Use a synthetic address without opening any D-Bus connection.
+    address = "unix:path=/nonexistent/antigravity-test-bus"
+    with patch.dict(os.environ, {"DBUS_SESSION_BUS_ADDRESS": address, "SSH_CONNECTION": "test-only"}):
+        child = client._process_env()
+        assert child.get("DBUS_SESSION_BUS_ADDRESS") == address, "Antigravity child did not inherit the session bus address"
+        assert "SSH_CONNECTION" not in child
+        assert "DBUS_SESSION_BUS_ADDRESS" not in process_env((), None)
+    with patch.dict(os.environ):
+        os.environ.pop("DBUS_SESSION_BUS_ADDRESS", None)
+        assert "DBUS_SESSION_BUS_ADDRESS" not in client._process_env()
 
 
 def test_plugin_code_reads_no_environment_secrets():

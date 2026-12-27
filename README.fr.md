@@ -84,6 +84,11 @@ L'hôte Hermes résout command/args via le lecteur limité au profil du SDK
 client ACP du core appairé. Aucun module du plugin ne lit `os.environ`
 directement.
 
+Sous Linux, si `DBUS_SESSION_BUS_ADDRESS` est défini pour le profil Hermes,
+le SDK le transmet au sous-processus ACP d’Antigravity pour que `agy` accède
+au trousseau de session. Cela ne démarre ni ne déverrouille le trousseau et
+ne modifie pas les règles d’environnement des autres fournisseurs.
+
 ### Switch à chaud (sans redémarrage)
 
 Avec le core appairé, changez les réglages ACP pour le tour suivant depuis le
