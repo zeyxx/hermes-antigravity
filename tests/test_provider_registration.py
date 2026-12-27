@@ -56,7 +56,9 @@ def test_antigravity_forwards_dbus_without_ssh_markers():
         process_command="other", acp_options=AcpOptions(),
     ).create_client()
     address = "unix:path=/nonexistent/antigravity-test-bus"
-    parent = {"DBUS_SESSION_BUS_ADDRESS": address, "SSH_CONNECTION": "test-only", "SSH_AUTH_SOCK": "test-only"}
+    home = os.environ["HERMES_HOME"]
+    parent = {"HOME": home, "USERPROFILE": home, "HERMES_HOME": home,
+              "DBUS_SESSION_BUS_ADDRESS": address, "SSH_CONNECTION": "test-only", "SSH_AUTH_SOCK": "test-only"}
     with patch.dict(os.environ, parent, clear=True):
         child = client._process_env()
         assert child.get("DBUS_SESSION_BUS_ADDRESS") == address
@@ -70,7 +72,7 @@ def test_antigravity_forwards_dbus_without_ssh_markers():
         )
         probe = subprocess.run([sys.executable, "-c", code], env=child, capture_output=True, text=True, check=True)
         assert json.loads(probe.stdout) == {"dbus": True, "ssh": False}
-    with patch.dict(os.environ, {}, clear=True):
+    with patch.dict(os.environ, {"HOME": home, "USERPROFILE": home, "HERMES_HOME": home}, clear=True):
         assert "DBUS_SESSION_BUS_ADDRESS" not in client._process_env()
 
 
@@ -85,7 +87,9 @@ def test_antigravity_spawn_receives_only_declared_bus_context():
         "'ssh': any(k in os.environ for k in ('SSH_CONNECTION','SSH_AUTH_SOCK')),"
         "'key': 'OPENAI_API_KEY' in os.environ}))"
     )
-    parent = {"DBUS_SESSION_BUS_ADDRESS": "unix:path=/synthetic", "SSH_CONNECTION": "marker",
+    home = os.environ["HERMES_HOME"]
+    parent = {"HOME": home, "USERPROFILE": home, "HERMES_HOME": home,
+              "DBUS_SESSION_BUS_ADDRESS": "unix:path=/synthetic", "SSH_CONNECTION": "marker",
               "SSH_AUTH_SOCK": "marker", "OPENAI_API_KEY": "synthetic"}
     with patch.dict(os.environ, parent, clear=True):
         client = profiles[0].create_client(acp_command=sys.executable, acp_args=["-c", code])
