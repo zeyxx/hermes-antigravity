@@ -4,9 +4,9 @@
 
 | Component | Requirement / tested values |
 |---|---|
-| Plugin | `hermes-antigravity` on `fork/talaria` (manifest `3.3.0`: SDK migration + MCP bridge + `/acp` hot switch; last fork tag `fork-v3.2.0` predates the hot switch) |
-| Variant | `fork/talaria` paired with `zeyxx/hermes-agent:talaria/dev` @ `24fa208aeecc` (upstream `v1.1.0` `064c0c9df2` + six fork ACP commits + core MCP bridge + `/acp` runtime override); upstream-aligned line is `main` |
-| Hermes Agent | `>= 1.1.0`; verified against v1.1.0 `064c0c9df2` shipping `hermes_sdk`; bridge, fork hooks and hot switch verified against the paired core `24fa208aeecc` |
+| Plugin | `hermes-antigravity` on `fork/talaria` (manifest `3.3.0`: SDK migration + MCP bridge + `/acp` hot switch + `oo7` session keyring; last fork tag `fork-v3.3.0` predates PR #114) |
+| Variant | `fork/talaria` paired with `zeyxx/hermes-agent:talaria/dev` @ `30df7891e384` (upstream `v1.1.0` `064c0c9df2` + six fork ACP commits + core MCP bridge + `/acp` runtime override + isolated D-Bus/setup errors); upstream-aligned line is `main` |
+| Hermes Agent | `>= 1.1.0`; verified against v1.1.0 `064c0c9df2` shipping `hermes_sdk`; bridge, fork hooks, hot switch and `oo7` D-Bus propagation verified against the paired core `30df7891e384` |
 | Python | `>= 3.10` (plugin code); test host ran Python 3.14.9 |
 | Antigravity CLI | official `agy` binary on `PATH` (or `ANTIGRAVITY_ACP_COMMAND`); tested with **1.6.3**, **1.6.0**, **1.6.1** and earlier 1.5.x |
 | Sign-in | `agy` owns it; run `agy` interactively once on the host. The plugin never performs login. |

@@ -75,7 +75,7 @@ Two maintained variants of this plugin:
 | Variant | Branch | Core it targets | State |
 |---|---|---|---|
 | Upstream-aligned | `main` | public `NousResearch/hermes-agent` (`>= 1.1.0`, tested against `v1.1.0` `064c0c9df2`) | release line `v3.0.2` predates the SDK migration; branch carries only upstream-compatible changes |
-| Fork-aligned | `fork/talaria` | `zeyxx/hermes-agent:talaria/dev` @ `24fa208aee` (upstream `v1.1.0` `064c0c9df2` + six ACP commits + core MCP bridge + `/acp` runtime override) | manifest `3.3.0` carries SDK migration + MCP bridge + fork hooks + `/acp` hot switch; last tag `fork-v3.2.0` predates the hot switch |
+| Fork-aligned | `fork/talaria` | `zeyxx/hermes-agent:talaria/dev` @ `30df7891e3` (upstream `v1.1.0` `064c0c9df2` + six ACP commits + core MCP bridge + `/acp` runtime override + isolated D-Bus/setup errors) | manifest `3.3.0` carries SDK migration + MCP bridge + fork hooks + `/acp` hot switch + `oo7` session keyring propagation; last tag `fork-v3.3.0` predates PR #114 |
 
 `main` stays clean: do not merge fork-only hooks or fork-only feature tests into
 it. An upstream-compatible feature goes to `main` through a PR and must pass its
@@ -132,6 +132,15 @@ bridge and the `/acp` runtime override:
 | `def31d7bcb` | Merge PR #2 into `talaria/dev` | Integration merge commit |
 | `8562118de4` | Add `/acp` runtime override store and command for hot-switching session mode/thought level | Fork product need until upstream ships an equivalent; remove when superseded |
 | `24fa208aee` | Merge PR #3 into `talaria/dev` | Integration merge commit |
+| `8896757e17` | Preserve scoped provider setup errors and opt-in `acp_keep_env` bus isolation (`DBUS_SESSION_BUS_ADDRESS`) | Fork product need until upstream exposes `acp_keep_env` and scoped setup errors; remove when superseded |
+| `30df7891e3` | Merge PR #4 into `talaria/dev` | Integration merge commit |
+
+### Qualification on VM120 (2026-12-27, session keyring D-Bus propagation)
+
+- Paired core `30df7891e3` (feature commit `8896757e17`): plugin **81/81**,
+  `tools/check_acp_only.py` OK, `hermes plugins validate --json --require-sdk`
+  OK (16 checks).
+- Paired core targeted suites **137 passed** (recorded on `zeyxx/hermes-agent#4`).
 
 ### Qualification on VM120 (2026-12-25, ACP hot switch)
 
@@ -174,7 +183,7 @@ head → `archive/plugin-pr102-8e6b2cf`.
 - Rebase `fork/talaria` onto `main` after every `main` release; update the paired
   core SHA here and in `capabilities.json`.
 - Versioning: `main` releases stay plain `vX.Y.Z` (currently `v3.0.2`). Fork
-  releases use `fork-vX.Y.Z` tags (manifest `3.3.0`; last tag `fork-v3.2.0`),
+  releases use `fork-vX.Y.Z` tags (manifest `3.3.0`; last tag `fork-v3.3.0`),
   bump `plugin.yaml`
   and `pyproject.toml` in lockstep, pass the fork release workflow against the
   paired core, and never publish to PyPI. Record the paired core commit here and

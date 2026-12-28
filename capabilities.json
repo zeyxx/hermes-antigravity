@@ -6,7 +6,7 @@
   "paired_core": {
     "repository": "zeyxx/hermes-agent",
     "branch": "talaria/dev",
-    "commit": "24fa208aeecc2167cb20ea7930209e716b991431",
+    "commit": "30df7891e38428a90dbe47335fbdb431c973c5b6",
     "upstream_base": "064c0c9df2d1df27a813b5978bcd11fd757dcb2d"
   },
   "scope": "Capabilities of the bridge between Hermes Agent and the official Antigravity CLI (agy acp): this plugin plus the Hermes ACP client/core seam it relies on. A supported feature is implemented; a conditional feature depends on what agy advertises or an explicit opt-in; an unsupported feature is not provided and callers must not assume parity with another provider.",
