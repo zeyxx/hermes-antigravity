@@ -14,13 +14,13 @@ Hermes talks to the CLI over the Agent Client Protocol (ACP) through the public
 Hermes Python SDK's built-in ACP client (`hermes_sdk`). The plugin stores and
 reads no credential; `agy` owns its own sign-in.
 
-> **Fork line (`fork/talaria`, manifest `3.3.0` — SDK migration + MCP bridge + `/acp` hot switch).** This
-> variant pairs with `zeyxx/hermes-agent:talaria/dev` @ `24fa208aee` (upstream
-> `v1.1.0` + six fork ACP commits + core MCP bridge + `/acp` runtime override). It keeps the fork hooks:
+> **Fork line (`fork/talaria`, manifest `3.3.0` — SDK migration + MCP bridge + `/acp` hot switch + `oo7` session keyring).** This
+> variant pairs with `zeyxx/hermes-agent:talaria/dev` @ `30df7891e3` (upstream
+> `v1.1.0` + six fork ACP commits + core MCP bridge + `/acp` runtime override + isolated D-Bus/setup errors). It keeps the fork hooks:
 > `ANTIGRAVITY_ACP_MODE`, `ANTIGRAVITY_ACP_THOUGHT_LEVEL`,
 > `ANTIGRAVITY_ACP_PERMISSION`, event-aware prompt rendering, and the core
 > Parked-MCP bridge when the core exposes it. The last tagged release,
-> `fork-v3.2.0`, predates the hot switch; the upstream-aligned line is `main`. v3.0.0
+> `fork-v3.3.0`, predates PR #114; the upstream-aligned line is `main`. v3.0.0
 > removed the previous direct-OAuth / Cloud Code Assist transport: it presented
 > itself as Google's official client and led to account bans. Running agents
 > through `agy` remains subject to Google's Antigravity terms.
@@ -36,8 +36,8 @@ Start at the [documentation index](docs/index.md): [architecture](docs/architect
 
 - Hermes Agent `>= 1.1.0`, the first stable release shipping the public
   `hermes_sdk` Python SDK (verified against v1.1.0). The fork line pairs with
-  `talaria/dev` @ `24fa208aee` for the fork-only hooks, MCP bridge and `/acp`
-  hot switch.
+  `talaria/dev` @ `30df7891e3` for the fork-only hooks, MCP bridge, `/acp`
+  hot switch, and isolated `DBUS_SESSION_BUS_ADDRESS` propagation.
 - The official Antigravity CLI (`agy`) installed and signed in on this host.
   Run `agy` in a terminal to sign in; the plugin never performs that login.
 - Python >= 3.10 for plugin packaging/tests. No third-party Python runtime
@@ -63,7 +63,9 @@ Start at the [documentation index](docs/index.md): [architecture](docs/architect
    creates no credential-pool row.
 4. Restart the gateway from a normal shell or service manager, then verify
    `hermes plugins list --plain` shows one antigravity row and a real chat turn
-   succeeds.
+   succeeds. On a fork station install, `python3 tools/update_station.py`
+   (preview with `--dry-run`) updates the paired core and pinned plugin under
+   Hermes's `.hermes-update-in-progress` update fence.
 
 ### Environment overrides
 
