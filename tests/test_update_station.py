@@ -407,8 +407,8 @@ def test_real_update_lock_fences_and_clears_hermetic_home():
             "fenced_during_install": True,
             "marker_during_start": False,
             "fenced_during_start": False,
-        }
-        assert not marker_path.exists()
+        }, f"unexpected fence states: {observed}"
+        assert not marker_path.exists(), f"marker still exists: {marker_path.read_bytes()!r}"
 
 
 def test_marker_lock_refuses_live_holder_and_reclaims_stale_marker():
@@ -419,13 +419,13 @@ def test_marker_lock_refuses_live_holder_and_reclaims_stale_marker():
         # Live holder (our own current PID, fresh timestamp) must block acquisition
         marker.write_text(f"{os.getpid()}\n{int(mod.time.time())}\n", encoding="utf-8")
         contender = mod.UpdateMarkerLock(marker)
-        assert contender.acquire() is False
-        assert contender.holder and str(os.getpid()) in contender.holder
+        assert contender.acquire() is False, f"expected refusal, holder={contender.holder!r}"
+        assert contender.holder and str(os.getpid()) in contender.holder, f"unexpected holder={contender.holder!r}"
 
         # Stale marker (ancient timestamp) must be reclaimed cleanly
         marker.write_text("999999\n1000\n", encoding="utf-8")
         lock = mod.UpdateMarkerLock(marker)
-        assert lock.acquire() is True
-        assert marker.exists()
+        assert lock.acquire() is True, f"expected stale reclaim, holder={lock.holder!r}"
+        assert marker.exists(), "marker missing after acquire"
         lock.release()
-        assert not marker.exists()
+        assert not marker.exists(), "marker still present after release"

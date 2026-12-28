@@ -155,8 +155,9 @@ class UpdateMarkerLock:
         self._body: bytes | None = None
 
     def _publish_exclusive(self, body: bytes) -> bool:
+        flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_BINARY", 0)
         try:
-            fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+            fd = os.open(self.path, flags, 0o644)
         except FileExistsError:
             return False
         try:
