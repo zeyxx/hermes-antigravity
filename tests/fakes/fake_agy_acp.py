@@ -235,9 +235,18 @@ def main() -> int:
             continue  # notification; ignore
 
         if method == "initialize":
+            caps_raw = os.environ.get("FAKE_AGY_AGENT_CAPABILITIES", "").strip()
+            agent_caps = {}
+            if caps_raw:
+                try:
+                    loaded_caps = json.loads(caps_raw)
+                except Exception:
+                    loaded_caps = {}
+                if isinstance(loaded_caps, dict):
+                    agent_caps = loaded_caps
             _send({
                 "jsonrpc": "2.0", "id": message_id,
-                "result": {"protocolVersion": 1, "agentCapabilities": {}, "authMethods": []},
+                "result": {"protocolVersion": 1, "agentCapabilities": agent_caps, "authMethods": []},
             })
         elif method == "session/new":
             if mode == "auth_error":

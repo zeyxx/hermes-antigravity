@@ -30,7 +30,7 @@ from providers import get_provider_profile, register_provider
 _FAKE = Path(__file__).resolve().parent / "fakes" / "fake_agy_acp.py"
 _FAKE_AGY_ENV_KEYS = (
     "FAKE_AGY_STATE", "FAKE_AGY_MODE", "FAKE_AGY_SCRIPT", "FAKE_AGY_ADVERTISE",
-    "FAKE_AGY_ANSWER", "FAKE_AGY_LOG",
+    "FAKE_AGY_ANSWER", "FAKE_AGY_LOG", "FAKE_AGY_AGENT_CAPABILITIES",
 )
 _PARENT_ENV_KEYS = (
     *_FAKE_AGY_ENV_KEYS, "ANTIGRAVITY_ACP_COMMAND", "ANTIGRAVITY_ACP_ARGS",
@@ -877,6 +877,139 @@ def test_native_permission_allow_once_env_selects_the_offered_option():
     assert answer == "selected"
     outcomes = [frame.get("result", {}).get("outcome") for frame in frames if "result" in frame]
     assert {"outcome": "selected", "optionId": "allow"} in outcomes
+
+
+def _synthetic_png_data_url() -> tuple[str, str]:
+    """Return (base64_data, data_url) for a tiny non-sensitive synthetic PNG."""
+    import base64
+    import struct
+    import zlib
+
+    signature = b"\x89PNG\r\n\x1a\n"
+
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(data))
+            + tag
+            + data
+            + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+        )
+
+    ihdr = struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)  # 1x1 RGB
+    raw = b"\x00\xff\x00\x00"  # filter byte + red pixel
+    png = signature + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+    b64 = base64.b64encode(png).decode("ascii")
+    return b64, f"data:image/png;base64,{b64}"
+
+
+def test_bridge_prompt_forwards_image_block_when_advertised():
+    """Default bridge path: core forwards image block at session/prompt boundary."""
+    if not _ACP_AVAILABLE:
+        return
+    b64, data_url = _synthetic_png_data_url()
+    saved = os.environ.get("FAKE_AGY_AGENT_CAPABILITIES")
+    os.environ["FAKE_AGY_AGENT_CAPABILITIES"] = json.dumps({"promptCapabilities": {"image": True}})
+    fake = _FakeAgy(script=[{"op": "chunk", "text": "seen"}, {"op": "result"}])
+    try:
+        client = fake.client()
+        assert getattr(client, "_mcp_bridge", False) is True
+        response = client.chat.completions.create(
+            model="fake-model-a",
+            messages=[{"role": "user", "content": [
+                {"type": "text", "text": "describe nonce-v112-img"},
+                {"type": "image_url", "image_url": {"url": data_url}},
+            ]}],
+            timeout=15,
+        )
+        frames = fake.received_frames()
+    finally:
+        if saved is None:
+            os.environ.pop("FAKE_AGY_AGENT_CAPABILITIES", None)
+        else:
+            os.environ["FAKE_AGY_AGENT_CAPABILITIES"] = saved
+        fake.stop()
+    assert response.choices[0].message.content == "seen"
+    prompts = [f for f in frames if f.get("method") == "session/prompt"]
+    assert prompts, "no session/prompt reached fake agent"
+    blocks = prompts[-1]["params"]["prompt"]
+    assert [b.get("type") for b in blocks] == ["text", "image"]
+    assert "nonce-v112-img" in blocks[0]["text"]
+    assert blocks[1]["mimeType"] == "image/png"
+    assert blocks[1]["data"] == b64
+
+
+def test_bridge_prompt_omits_image_block_when_not_advertised():
+    """Default bridge path: no image capability advertised means no image block sent."""
+    if not _ACP_AVAILABLE:
+        return
+    _b64, data_url = _synthetic_png_data_url()
+    saved = os.environ.get("FAKE_AGY_AGENT_CAPABILITIES")
+    os.environ["FAKE_AGY_AGENT_CAPABILITIES"] = json.dumps({"promptCapabilities": {"image": False}})
+    fake = _FakeAgy(script=[{"op": "chunk", "text": "text-only"}, {"op": "result"}])
+    try:
+        client = fake.client()
+        assert getattr(client, "_mcp_bridge", False) is True
+        response = client.chat.completions.create(
+            model="fake-model-a",
+            messages=[{"role": "user", "content": [
+                {"type": "text", "text": "describe nonce-v112-noimg"},
+                {"type": "image_url", "image_url": {"url": data_url}},
+            ]}],
+            timeout=15,
+        )
+        frames = fake.received_frames()
+    finally:
+        if saved is None:
+            os.environ.pop("FAKE_AGY_AGENT_CAPABILITIES", None)
+        else:
+            os.environ["FAKE_AGY_AGENT_CAPABILITIES"] = saved
+        fake.stop()
+    assert response.choices[0].message.content == "text-only"
+    prompts = [f for f in frames if f.get("method") == "session/prompt"]
+    blocks = prompts[-1]["params"]["prompt"]
+    assert [b.get("type") for b in blocks] == ["text"]
+    assert "nonce-v112-noimg" in blocks[0]["text"]
+    assert "omitted" in blocks[0]["text"].lower() or "image" in blocks[0]["text"].lower()
+
+
+def test_non_bridge_prompt_path_drops_image_because_text_only_renderer():
+    """Non-bridge plugin path renders text only (separate from default bridge path).
+
+    This characterizes the current plugin-owned prompt seam: render_prompt() returns
+    text and _run_prompt() accepts only text, so image blocks cannot be forwarded on
+    this path without a core seam change. The default bridge path is covered above.
+    """
+    if not _ACP_AVAILABLE:
+        return
+    _b64, data_url = _synthetic_png_data_url()
+    saved = os.environ.get("FAKE_AGY_AGENT_CAPABILITIES")
+    os.environ["FAKE_AGY_AGENT_CAPABILITIES"] = json.dumps({"promptCapabilities": {"image": True}})
+    fake = _FakeAgy(script=[{"op": "chunk", "text": "text-path"}, {"op": "result"}])
+    try:
+        client = fake.client()
+        client._mcp_bridge = False  # force the plugin's non-bridge prompt path
+        response = client.chat.completions.create(
+            model="fake-model-a",
+            messages=[{"role": "user", "content": [
+                {"type": "text", "text": "describe nonce-v112-textpath"},
+                {"type": "image_url", "image_url": {"url": data_url}},
+            ]}],
+            timeout=15,
+        )
+        frames = fake.received_frames()
+    finally:
+        if saved is None:
+            os.environ.pop("FAKE_AGY_AGENT_CAPABILITIES", None)
+        else:
+            os.environ["FAKE_AGY_AGENT_CAPABILITIES"] = saved
+        fake.stop()
+    assert response.choices[0].message.content == "text-path"
+    prompts = [f for f in frames if f.get("method") == "session/prompt"]
+    blocks = prompts[-1]["params"]["prompt"]
+    # Plugin non-bridge path sends a single text block (no ACP image block).
+    assert [b.get("type") for b in blocks] == ["text"]
+    assert "nonce-v112-textpath" in blocks[0]["text"]
+    assert "data:image/png" not in blocks[0]["text"]
 
 
 def test_usage_from_prompt_result_reaches_the_completion():
