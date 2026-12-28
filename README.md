@@ -143,14 +143,17 @@ The bridge declares its feature set explicitly in
   event rendering (Hermes subagent results reach the ACP model as internal
   events with an authoritative state block).
 - **Conditional:** `ANTIGRAVITY_ACP_MODE` and `ANTIGRAVITY_ACP_THOUGHT_LEVEL`
-  apply only when the session advertises them. Native `agy` permission requests
+  apply only when the session advertises them. Image input is forwarded only
+  through the paired core's MCP bridge when the session advertises
+  `promptCapabilities.image` and an image-capable model is selected; the
+  non-bridge prompt path remains text-only. Native `agy` permission requests
   are cancelled in bridge sessions; outside the bridge,
   `ANTIGRAVITY_ACP_PERMISSION=allow-once` selects an offered `allow_once` option
   only (`allow_always` is never selected).
 - **Not provided:** Hermes agent turns keep `acp://` providers non-streaming
-  (direct `stream=True` calls do stream); image input, `session/load` /
-  `session/resume`, `session/cancel`, the ACP terminal capability and slash
-  commands are unsupported.
+  (direct `stream=True` calls do stream); `session/load` / `session/resume`,
+  `session/cancel`, the ACP terminal capability and slash commands are
+  unsupported.
 
 See [Compatibility](docs/compatibility.md) for the full matrix and
 [Troubleshooting](docs/troubleshooting.md) for diagnosis.

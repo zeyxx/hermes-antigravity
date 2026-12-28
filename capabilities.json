@@ -89,8 +89,9 @@
       "note": "initialize advertises fs only; no terminal ACP capability or terminal/* handlers exist."
     },
     "image_input": {
-      "status": "unsupported",
-      "note": "Prompt rendering keeps text parts only; image and other non-text content is dropped."
+      "status": "conditional",
+      "requires": "the paired core's MCP bridge (AcpOptions.mcp_bridge), a session advertising promptCapabilities.image, and an image-capable model",
+      "note": "With the bridge enabled, image parts are forwarded as ACP image blocks only when the session advertises promptCapabilities.image; otherwise they are omitted with a text note. The non-bridge plugin prompt renderer remains text-only. An auxiliary-provider vision call is not a claim of end-to-end native ACP vision."
     },
     "slash_commands": {
       "status": "unsupported",
