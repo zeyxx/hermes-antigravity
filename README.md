@@ -160,8 +160,11 @@ The bridge declares its feature set explicitly in
   apply only when the session advertises them. Image input is forwarded only
   through the paired core's MCP bridge when the session advertises
   `promptCapabilities.image` and an image-capable model is selected; the
-  non-bridge prompt path remains text-only. Native `agy` permission requests
-  are cancelled in bridge sessions; outside the bridge,
+  non-bridge prompt path remains text-only. `vision_analyze` tool images are
+  handled by Hermes auxiliary vision; the plugin does not enable native MCP image
+  results. The paired core also caps ACP prompts at 150,000 UTF-8 bytes before
+  sending them to `agy`. Native `agy` permission requests are cancelled in
+  bridge sessions; outside the bridge,
   `ANTIGRAVITY_ACP_PERMISSION=allow-once` selects an offered `allow_once` option
   only (`allow_always` is never selected).
 - **Not provided:** Hermes agent turns keep `acp://` providers non-streaming
