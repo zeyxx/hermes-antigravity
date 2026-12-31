@@ -114,6 +114,20 @@ Overrides are profile-scoped, win over `ANTIGRAVITY_ACP_MODE` /
 agent default. Only values the ACP session advertises are applied. On an older
 core the command is absent and the environment variables remain the only knob.
 
+### Account quota reporting
+
+Separate from per-completion token usage reporting (`usage_reporting`), this
+plugin exposes account quota windows in `/status` and low-quota chips on demand
+(`fetch_mode="on_demand"`, `display_mode="low_only"`, `show_in_status=True`).
+
+- Requires the official `agy` CLI to be installed, signed in, and support
+  `agy usage --json`.
+- Runs with the profile's scrubbed ACP child environment (`20 s` timeout, no
+  direct OAuth calls) and never echoes raw CLI output on failure.
+- If the CLI is missing, lacks `agy usage --json`, is not signed in, or cannot
+  reach its token store in that environment, account quota reports an
+  unavailable reason without affecting per-completion token usage.
+
 ## Security boundary
 
 - No credentials are stored, read, or refreshed by this plugin.

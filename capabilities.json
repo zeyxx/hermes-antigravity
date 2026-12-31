@@ -23,6 +23,11 @@
       "status": "supported",
       "note": "Prompt-result usage is propagated to completion.usage (prompt/completion/total tokens) and in the final streaming chunk."
     },
+    "account_usage": {
+      "status": "conditional",
+      "requires": "the official Antigravity CLI (agy) supports agy usage --json and is signed in",
+      "note": "Reports dynamic model-group quota windows through ProviderProfile.fetch_account_usage with fetch_mode=on_demand, display_mode=low_only, and show_in_status=True; uses the scrubbed profile environment with a 20 s timeout and never echoes raw CLI output on failure."
+    },
     "streaming_direct": {
       "status": "supported",
       "note": "chat.completions.create(stream=True) delegates to the Hermes core streamer when available; emits live chunks and usage."

@@ -23,14 +23,18 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 import shlex
 import shutil
+import subprocess
+import time
 from dataclasses import fields as _dataclass_fields
+from datetime import datetime, timezone
 from types import MethodType, SimpleNamespace
 from typing import Any
 
-from hermes_sdk.models import AcpOptions, UnscopedSecretError
+from hermes_sdk.models import AccountUsage, AcpOptions, UnscopedSecretError, UsageWindow
 from hermes_sdk.providers import ProviderProfile
 
 logger = logging.getLogger(__name__)
@@ -612,6 +616,140 @@ class AntigravityACPProfile(ProviderProfile):
             "detail": f"Antigravity CLI signed in; {len(models)} models advertised.",
             "login_command": None,
         }
+
+    def account_usage_policy(self) -> dict[str, Any]:
+        """Query quotas on demand, show low-only chips, and report in /status."""
+        return {
+            "fetch_mode": "on_demand",
+            "display_mode": "low_only",
+            "show_in_status": True,
+        }
+
+    def fetch_account_usage(
+        self, *, base_url: str | None = None, api_key: str | None = None,
+    ) -> AccountUsage:
+        """Read Antigravity account quota buckets via ``agy usage --json``."""
+        del base_url, api_key
+        fetched_at = time.time()
+        client = self.create_client()
+        if client is None:
+            return _unavailable_usage(self.name, fetched_at, "Antigravity ACP client is unavailable")
+        command = client._acp_command
+        env = client._process_env()
+        if shutil.which(command, path=env.get("PATH")) is None:
+            return _unavailable_usage(self.name, fetched_at, f"`{command}` was not found on PATH")
+        try:
+            done = subprocess.run(
+                [command, "usage", "--json"],
+                env=env,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=_ACCOUNT_USAGE_TIMEOUT_SECONDS,
+                check=False,
+            )
+        except UnscopedSecretError:
+            raise
+        except subprocess.TimeoutExpired:
+            return _unavailable_usage(
+                self.name, fetched_at,
+                f"agy usage timed out after {_ACCOUNT_USAGE_TIMEOUT_SECONDS:g}s",
+            )
+        except FileNotFoundError:
+            return _unavailable_usage(self.name, fetched_at, f"`{command}` was not found on PATH")
+        except OSError:
+            return _unavailable_usage(self.name, fetched_at, "agy usage failed to start (OSError)")
+        if done.returncode != 0:
+            combined = f"{done.stderr or ''}\n{done.stdout or ''}".lower()
+            if any(marker in combined for marker in _ACP_UNSIGNED_MARKERS):
+                return _unavailable_usage(self.name, fetched_at, ACP_SIGNIN_HINT)
+            return _unavailable_usage(self.name, fetched_at, f"agy usage failed (exit {done.returncode})")
+        return parse_agy_usage_payload(done.stdout or "", provider=self.name, fetched_at=fetched_at)
+
+
+_ACCOUNT_USAGE_TIMEOUT_SECONDS = 20.0
+
+
+def _unavailable_usage(provider: str, fetched_at: float, reason: str) -> AccountUsage:
+    return AccountUsage(
+        provider=provider,
+        title="Antigravity ACP",
+        fetched_at=fetched_at,
+        unavailable_reason=reason,
+    )
+
+
+def _parse_reset_time(raw: Any) -> float | None:
+    if not isinstance(raw, str):
+        return None
+    text = raw.strip()
+    if not text:
+        return None
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.timestamp()
+
+
+def parse_agy_usage_payload(raw_text: str, *, provider: str, fetched_at: float) -> AccountUsage:
+    """Parse ``agy usage --json`` output into a public SDK ``AccountUsage`` record."""
+    try:
+        payload = json.loads(raw_text)
+    except (TypeError, ValueError):
+        return _unavailable_usage(provider, fetched_at, "agy usage returned invalid JSON")
+    if not isinstance(payload, dict):
+        return _unavailable_usage(provider, fetched_at, "agy usage returned invalid JSON")
+    if str(payload.get("status") or "").strip().upper() != "SUCCESS":
+        return _unavailable_usage(provider, fetched_at, "agy usage returned non-success status")
+    command = payload.get("command")
+    if not isinstance(command, dict) or str(command.get("name") or "").strip() != "usage":
+        return _unavailable_usage(provider, fetched_at, "agy usage returned unexpected payload")
+    data = command.get("data")
+    groups = data.get("groups") if isinstance(data, dict) else None
+    if not isinstance(groups, list) or not groups:
+        return _unavailable_usage(provider, fetched_at, "agy usage returned no quota groups")
+    windows: list[UsageWindow] = []
+    for group in groups:
+        if not isinstance(group, dict):
+            continue
+        group_name = str(group.get("name") or "").strip()
+        buckets = group.get("buckets")
+        if not isinstance(buckets, list):
+            continue
+        for bucket in buckets:
+            if not isinstance(bucket, dict):
+                continue
+            window_name = str(bucket.get("window") or bucket.get("name") or bucket.get("id") or "").strip()
+            if group_name and window_name:
+                label = f"{group_name} ({window_name})"
+            else:
+                label = group_name or window_name or "Quota"
+            remaining_raw = bucket.get("remaining_fraction")
+            if type(remaining_raw) in (int, float) and math.isfinite(remaining_raw):
+                remaining = min(1.0, max(0.0, float(remaining_raw)))
+                used_percent: float | None = round((1.0 - remaining) * 100.0, 1)
+            else:
+                used_percent = None
+            windows.append(UsageWindow(
+                label=label,
+                used_percent=used_percent,
+                reset_at=_parse_reset_time(bucket.get("reset_time")),
+                detail="",
+                scope="model",
+            ))
+    if not windows:
+        return _unavailable_usage(provider, fetched_at, "agy usage returned no quota windows")
+    return AccountUsage(
+        provider=provider,
+        title="Antigravity ACP",
+        fetched_at=fetched_at,
+        windows=tuple(windows),
+    )
 
 
 def antigravity_acp_profile() -> AntigravityACPProfile:
