@@ -83,13 +83,14 @@ hermes chat --provider antigravity-acp -m gemini-4-hydrogen -q "Hello"
   enabled non-browser MCP server despite `tools: []`, `inheritMcp: false`,
   `disabledTools`, and `--include-default-customizations=false` (binary
   `@157157467`), and trip the fail-closed foreign-tool guard if invoked.
-  Bare MCP `tools/call` `image` blocks fail native `vision_analyze`, whereas
-  MCP `EmbeddedResource` blocks (`AcpOptions.bridge_image_encoding="embedded_resource"`)
-  succeed with `EXACT_MATCH=true` and `0` `list_resources` calls; on older
-  cores without that option, `antigravity_acp_profile()` sets
-  `supports_vision_tool_messages=False` to route through auxiliary vision
-  (`zeyxx/hermes-agent#5`). See
-  [2026-12-31 exceptions](measurements/2026-12-31-agy-167-exceptions.md).
+  Bare MCP `tools/call` `image` blocks have failed native `vision_analyze`.
+  MCP `EmbeddedResource` (`AcpOptions.bridge_image_encoding="embedded_resource"`)
+  can carry the image, but only one of four final paired VM120 runs returned an
+  exact answer; two were stopped by the foreign-tool guard. The plugin does not
+  enable this encoding and sets `supports_vision_tool_messages=False` on cores
+  that expose the field, routing `vision_analyze` through auxiliary vision
+  (`zeyxx/hermes-agent#5`). Direct prompt images remain a separate capability.
+  See [2026-12-31 exceptions](measurements/2026-12-31-agy-167-exceptions.md).
 - **Silent prompt truncation on long sessions (`agy 1.6.7`):**
   `agent/acp_client.py:_format_messages_as_prompt` sends one flattened text
   block with no total size cap (only assistant tool-call `arguments` are capped

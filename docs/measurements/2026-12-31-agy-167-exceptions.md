@@ -143,7 +143,7 @@ only `{method_class, rpc_error_code, elapsed_ms}`.
   `vision_analyze` still fails to return the 6-char code** (`EXACT_MATCH=false`,
   `CONTAINS_CODE=false`, `VISIBLE_LEN=643`). Relaxing the tripwire would widen
   the security surface with no functional gain.
-- **`#112` is a bare-`image`-block bug on `agy 1.6.7`, solved by MCP `EmbeddedResource`.**
+- **MCP `EmbeddedResource` can carry the image, but native `vision_analyze` is not reliable on `agy 1.6.7`.**
   - Binary evidence (`agy 1.6.7`, offset `@157157467`): `agy` exposes
     `(list_resources, read_resource, call_mcp_tool)` for every enabled
     non-browser MCP server, including our own `hermes-tools-*` bridge, despite
@@ -163,14 +163,24 @@ only `{method_class, rpc_error_code, elapsed_ms}`.
     `VISIBLE_LEN=6`, `REASONING_LEN=0`, `ELAPSED_S=9.15`,
     **`LIST_RESOURCES_OBSERVED_EVENTS=0`**, `FOREIGN_TOOL_REPORTED=0`,
     `CANCEL_INTENTS=0`, `NATIVE_VISION_CALLS=1`, `AUX_VISION_CALLS=0`.
-  - **Root-cause fix:** opt-in `AcpOptions.bridge_image_encoding="embedded_resource"`
-    (`zeyxx/hermes-agent`, branch `fix/acp-mcp-embedded-resource-images`). On
-    older cores lacking that option, `antigravity_acp_profile()` sets
-    `supports_vision_tool_messages=False` to fall back cleanly to auxiliary
-    vision (`zeyxx/hermes-agent#5`).
-  - **Paired live VM120 verification (`agy 1.6.7`, strict fail-closed `_on_foreign_tool`, `NO_PROCS` after run):**
-    - `results-root-verify/embedded.json` (new core + new plugin, `image_input_mode: native`): `SUPPORTS_VISION_TOOL_MESSAGES=true`, `BRIDGE_IMAGE_ENCODING="embedded_resource"`, `EMBEDDED_RESOURCE_BLOCKS=1`, `RAW_IMAGE_BLOCKS=0`, `NATIVE_VISION_CALLS=1`, `AUX_VISION_CALLS=0`, `FOREIGN_TOOL_CALLS=0`, `EXACT_MATCH=true`, `VISIBLE_LEN=6`, `ELAPSED_S=9.4`.
-    - `results-root-verify/fallback-2p.json` (PR `#5` `ea7cc593` + new plugin, `image_input_mode: native`, `MAX_PROMPTS=2`): `SUPPORTS_VISION_TOOL_MESSAGES=false`, `NATIVE_VISION_CALLS=0`, `AUX_VISION_CALLS=1`, `FOREIGN_TOOL_CALLS=0`, `PROMPT_WRITES=2`, `EXACT_MATCH=true`, `VISIBLE_LEN=6`, `ELAPSED_S=14.31`.
+  - **Generic core option, not a qualified Antigravity route:**
+    `AcpOptions.bridge_image_encoding="embedded_resource"` (`zeyxx/hermes-agent#7`)
+    is opt-in. Antigravity does not enable it: the profile sets
+    `supports_vision_tool_messages=False` wherever the core exposes the field,
+    so `vision_analyze` uses auxiliary vision (`zeyxx/hermes-agent#5`). Direct
+    prompt image input has a separate capability check.
+  - **Native paired VM120 runs (`agy 1.6.7`, `gemini-4-hydrogen`, strict guard):**
+    the earlier `embedded.json` run returned the exact code in `9.40 s` with no
+    foreign tool. On the final core assembly `152742e9da` with plugin `b8a1926639`,
+    one of four runs returned the exact code. Two were stopped on `list_resources`
+    (`2` and `1` foreign-tool events); one completed with a 956-character reply
+    that did not contain the code even though no foreign tool was observed. Each
+    run emitted one MCP embedded resource, so serialization alone is insufficient.
+  - **Auxiliary paired VM120 runs:** core `6e3dbfd79d` (PRs `#5` and `#6`), plugin
+    `2cd174677b`, `agy 1.6.7`, three fresh trials with two prompts allowed each.
+    All three returned the exact code (17.27 s, 20.45 s, 16.54 s), with one
+    auxiliary vision call, zero native vision calls, zero foreign-tool calls, and
+    the 150,000-byte prompt cap active. These are isolated samples, not an SLA.
 - **`zeyxx/hermes-agent#5` (auxiliary vision) is not blocked by `#112`.** Lane
   A passed on both `agy 1.6.1` and `agy 1.6.7`.
 
@@ -184,6 +194,8 @@ only `{method_class, rpc_error_code, elapsed_ms}`.
   `other` (`-32601`, `dt_ms=7677.32` before `initialize` at `7678.05`).
 - Root cause of the `2026-12-29` `session_close_called` race (not reproduced;
   `4/4` `session/new` calls succeeded on `2026-12-31` in `1.37–1.90 s`).
+- Exact wording and cause of the 956-character reply in the final paired run
+  with zero foreign-tool events. Only length and match flags were retained.
 - Whether external catalog ACP providers outside core exhibit either exception.
 
 ## Related links

@@ -115,19 +115,17 @@ after returning `image/png` through the MCP bridge with:
 ACP agent tried to execute a native tool outside the Hermes MCP bridge: list_resources (Run list_resources)
 ```
 
-Even when a diagnostic probe allows that single `list_resources` call through
-(it targets `bridge.server_name` and completes in `3.17 ms` without sending
-`resources/list` to `ParkedMcpServer._rpc`), bare MCP `image` blocks still fail
-(`EXACT_MATCH=false`, `CONTAINS_CODE=false`, `VISIBLE_LEN=643`). Converting the
-same PNG payload to an MCP `EmbeddedResource` (`type: "resource"`,
-`blob: <base64>`) succeeds in `9.15 s` with `EXACT_MATCH=true` and **`0`**
-`list_resources` calls.
+One earlier diagnostic observed a wrong answer even without an abort. A separate
+probe using an MCP `EmbeddedResource` returned the exact answer in `9.15 s`
+with no `list_resources` call. That success did not qualify the route: on the
+final paired assembly, only one of four trials returned the exact answer. Two
+were stopped by the foreign-tool guard and one completed with a wrong answer.
 
 - Keep the fail-closed foreign-tool tripwire intact.
-- Fix: paired cores exposing `AcpOptions.bridge_image_encoding="embedded_resource"`
-  fix native `vision_analyze` end-to-end; on older cores, the plugin sets
-  `supports_vision_tool_messages=False` so Hermes falls back to auxiliary
-  vision (`zeyxx/hermes-agent#5`, `PASS` on `1.6.1` and `1.6.7`). See
+- Use auxiliary vision for `vision_analyze`: the plugin sets
+  `supports_vision_tool_messages=False` where the core exposes the field. The
+  generic `embedded_resource` encoding is experimental for `agy 1.6.7` and is
+  not enabled by this plugin. See
   [2026-12-31 exceptions](measurements/2026-12-31-agy-167-exceptions.md).
 
 ## Where to look
