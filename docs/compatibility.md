@@ -8,7 +8,7 @@
 | Variant | `fork/talaria` paired with `zeyxx/hermes-agent:talaria/dev` @ `30df7891e384` (upstream `v1.1.0` `064c0c9df2` + six fork ACP commits + core MCP bridge + `/acp` runtime override + isolated D-Bus/setup errors); upstream-aligned line is `main` |
 | Hermes Agent | `>= 1.1.0`; verified against v1.1.0 `064c0c9df2` shipping `hermes_sdk`; bridge, fork hooks, hot switch and `oo7` D-Bus propagation verified against the paired core `30df7891e384` |
 | Python | `>= 3.10` (plugin code); test host ran Python 3.14.9 |
-| Antigravity CLI | official `agy` binary on `PATH` (or `ANTIGRAVITY_ACP_COMMAND`); tested with **1.6.3**, **1.6.0**, **1.6.1** and earlier 1.5.x |
+| Antigravity CLI | official `agy` binary on `PATH` (or `ANTIGRAVITY_ACP_COMMAND`); tested with **1.6.7** (auxiliary vision `#5` OK; native `vision_analyze` blocked on `#112` and silent truncation observed), **1.6.3**, **1.6.0**, **1.6.1** and earlier 1.5.x |
 | Sign-in | `agy` owns it; run `agy` interactively once on the host. The plugin never performs login. |
 
 Hermes v1.1.0 is the first stable release shipping `hermes_sdk`; the manifest
@@ -78,6 +78,28 @@ hermes chat --provider antigravity-acp -m gemini-4-hydrogen -q "Hello"
 - **Native agy tools are locked in bridge mode:** the paired core's Parked-MCP
   bridge stages `hermes-bridge` (`tools: []`, `inheritMcp: false`) and cancels
   native permission requests. Prefer the Hermes tool bridge.
+- **Unprefixed client tools under `hermes-bridge` (`agy 1.6.7`, `#112`):**
+  `list_resources`, `read_resource`, and `manage_task` remain exposed for any
+  enabled non-browser MCP server despite `tools: []`, `inheritMcp: false`,
+  `disabledTools`, and `--include-default-customizations=false` (binary
+  `@157157467`), and trip the fail-closed foreign-tool guard if invoked.
+  Bare MCP `tools/call` `image` blocks have failed native `vision_analyze`.
+  MCP `EmbeddedResource` (`AcpOptions.bridge_image_encoding="embedded_resource"`)
+  can carry the image, but only one of four final paired VM120 runs returned an
+  exact answer; two were stopped by the foreign-tool guard. The plugin does not
+  enable this encoding and sets `supports_vision_tool_messages=False` on cores
+  that expose the field, routing `vision_analyze` through auxiliary vision
+  (`zeyxx/hermes-agent#5`). Direct prompt images remain a separate capability.
+  See [2026-12-31 exceptions](measurements/2026-12-31-agy-167-exceptions.md).
+- **Silent prompt truncation on long sessions (`agy 1.6.7`):**
+  `agent/acp_client.py:_format_messages_as_prompt` sends one flattened text
+  block with no total size cap (only assistant tool-call `arguments` are capped
+  at 4 000 chars); `agy 1.6.7` silently tail-truncates past **191,585 UTF-8
+  bytes** (dropping the latest prompt tail with `stopReason=end_turn`). Cores
+  exposing `AcpOptions.max_prompt_bytes` enforce the plugin's `150_000`-byte
+  guard and trigger byte-scored compaction before sending. On older cores,
+  compact or start a fresh session, or use an HTTP provider for very long
+  transcripts.
 - **Large prompt / latency:** a turn pays a large serialized tool-schema prompt
   the first time a session is built; see the dated
   [measurements](measurements/2026-12-18-hermes-acp-relay-v3.0.1.md) and treat
