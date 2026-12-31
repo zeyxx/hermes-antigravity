@@ -79,18 +79,25 @@ hermes chat --provider antigravity-acp -m gemini-4-hydrogen -q "Hello"
   bridge stages `hermes-bridge` (`tools: []`, `inheritMcp: false`) and cancels
   native permission requests. Prefer the Hermes tool bridge.
 - **Unprefixed client tools under `hermes-bridge` (`agy 1.6.7`, `#112`):**
-  `list_resources`, `read_resource`, and `manage_task` remain exposed despite
-  `tools: []` / `inheritMcp: false` and `disabledTools`, and trip the
-  fail-closed foreign-tool guard if invoked. Bypassing `list_resources` alone
-  does not make native `vision_analyze` return the PNG code on `agy 1.6.7`;
-  use auxiliary vision (`zeyxx/hermes-agent#5`). See
+  `list_resources`, `read_resource`, and `manage_task` remain exposed for any
+  enabled non-browser MCP server despite `tools: []`, `inheritMcp: false`,
+  `disabledTools`, and `--include-default-customizations=false` (binary
+  `@157157467`), and trip the fail-closed foreign-tool guard if invoked.
+  Bare MCP `tools/call` `image` blocks fail native `vision_analyze`, whereas
+  MCP `EmbeddedResource` blocks (`AcpOptions.bridge_image_encoding="embedded_resource"`)
+  succeed with `EXACT_MATCH=true` and `0` `list_resources` calls; on older
+  cores without that option, `antigravity_acp_profile()` sets
+  `supports_vision_tool_messages=False` to route through auxiliary vision
+  (`zeyxx/hermes-agent#5`). See
   [2026-12-31 exceptions](measurements/2026-12-31-agy-167-exceptions.md).
 - **Silent prompt truncation on long sessions (`agy 1.6.7`):**
   `agent/acp_client.py:_format_messages_as_prompt` sends one flattened text
   block with no total size cap (only assistant tool-call `arguments` are capped
-  at 4 000 chars); `agy 1.6.7` can truncate the transcript with
-  `<truncated N bytes>` without triggering a Hermes error or compaction.
-  Compact or start a fresh session, or use an HTTP provider for very long
+  at 4 000 chars); `agy 1.6.7` silently tail-truncates past **191,585 UTF-8
+  bytes** (dropping the latest prompt tail with `stopReason=end_turn`). Cores
+  exposing `AcpOptions.max_prompt_bytes` enforce the plugin's `150_000`-byte
+  guard and trigger byte-scored compaction before sending. On older cores,
+  compact or start a fresh session, or use an HTTP provider for very long
   transcripts.
 - **Large prompt / latency:** a turn pays a large serialized tool-schema prompt
   the first time a session is built; see the dated

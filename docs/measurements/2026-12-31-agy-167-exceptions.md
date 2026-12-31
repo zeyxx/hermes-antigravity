@@ -50,10 +50,13 @@ ACP providers referenced in `agent/copilot_acp_client.py:4`
     offset `154336229`).
 - **Impact:** Non-blocking on short turns; **silent blocker** on long sessions
   where the latest instruction or tool result can disappear unnoticed.
-- **Workaround:** Compact the session, open a fresh session, or route very long
+- **Measured cutoff and cut rule (P0A, VM120, `agy 1.6.7`, synthetic ASCII prompts):**
+  - `SENT_BYTES=399940` (`probe_truncation_limit.py`, `MAX_PROMPTS=1`, `gemini-4-hydrogen`): `STOP_REASON=end_turn`, `STDERR_LINES=0`, `head_exact_match=true`, `tail_exact_match=false`, `truncated_seen_flag=true`, `reported_truncated_bytes=208355` → **`estimated_kept_bytes=191585`** (`reported_last_before_gap=L01916`, `inputTokens=31286`).
+  - `SENT_BYTES=199940`: `STOP_REASON=end_turn`, `STDERR_LINES=0`, `head_exact_match=true`, `tail_exact_match=false`, `truncated_seen_flag=true`, `reported_truncated_bytes=8355` → **`estimated_kept_bytes=191585`** (`reported_last_before_gap=L01916`, `inputTokens=31292`).
+  - Rule confirmed: `agy 1.6.7` silently keeps the head (`191,585` bytes in both runs) and drops the **tail**, wiping out the latest user instruction at the end of Hermes's flattened transcript.
+- **Root-cause fix:** opt-in `AcpOptions.max_prompt_bytes` (`zeyxx/hermes-agent`, branch `fix/acp-prompt-size-guard`) raising `ACPPromptTooLargeError` (classified `FailoverReason.payload_too_large` for byte-scored compaction) before `session/prompt`, set to `150_000` bytes (~21.7% headroom) by `hermes-antigravity` when supported by the core.
+- **Workaround on older cores:** Compact the session, open a fresh session, or route very long
   transcripts through an HTTP provider.
-- **Unknowns:** Exact byte threshold and truncation policy (head/middle/tail)
-  inside `agy 1.6.7` were not determined.
 
 ## Exception 2 — Unprefixed client tools and native `vision_analyze` (`#112`)
 
@@ -140,12 +143,34 @@ only `{method_class, rpc_error_code, elapsed_ms}`.
   `vision_analyze` still fails to return the 6-char code** (`EXACT_MATCH=false`,
   `CONTAINS_CODE=false`, `VISIBLE_LEN=643`). Relaxing the tripwire would widen
   the security surface with no functional gain.
-- **`#112` is a real native-vision blocker on `agy 1.6.7`.** `list_resources`
-  targets our own bridge server (`ServerName == bridge.server_name`), never
-  sends `resources/list` over loopback (likely answered locally because
-  `ParkedMcpServer` advertises only `capabilities.tools`, not `resources`), and
-  leaves `gemini-4-hydrogen` unable to answer with the code from the MCP
-  `tools/call` `image` content block.
+- **`#112` is a bare-`image`-block bug on `agy 1.6.7`, solved by MCP `EmbeddedResource`.**
+  - Binary evidence (`agy 1.6.7`, offset `@157157467`): `agy` exposes
+    `(list_resources, read_resource, call_mcp_tool)` for every enabled
+    non-browser MCP server, including our own `hermes-tools-*` bridge, despite
+    `tools: []`, `inheritMcp: false`, and `disabledTools`.
+  - P0C (`probe_default_customizations.py`, `MAX_PROMPTS=1`, VM120):
+    `--include-default-customizations=false` produced **zero difference** vs
+    default (`MODELS_COUNT=8`, `AVAILABLE_COMMANDS_COUNT=4`, identical reported
+    tool list: `["mcp_hermes_probe_srv_hermes_dummy_echo", "list_resources",
+    "read_resource", "manage_task"]`). Do not add that flag to `process_args`.
+  - `agy 1.6.7` embedded changelog explicitly records: *"Fixed MCP tool results
+    containing embedded resources being silently dropped, so text and inline
+    media returned by MCP servers now surface in the conversation."*
+  - **P0B (`probe_112_embedded_resource.py`, `MAX_PROMPTS=1`, VM120):** converting
+    `{"type": "image", ...}` to MCP `EmbeddedResource`
+    (`{"type": "resource", "resource": {"uri": "...", "mimeType": "image/png", "blob": data}}`,
+    `blob_len=11936`) produced **`EXACT_MATCH=true`**, `CONTAINS_CODE=true`,
+    `VISIBLE_LEN=6`, `REASONING_LEN=0`, `ELAPSED_S=9.15`,
+    **`LIST_RESOURCES_OBSERVED_EVENTS=0`**, `FOREIGN_TOOL_REPORTED=0`,
+    `CANCEL_INTENTS=0`, `NATIVE_VISION_CALLS=1`, `AUX_VISION_CALLS=0`.
+  - **Root-cause fix:** opt-in `AcpOptions.bridge_image_encoding="embedded_resource"`
+    (`zeyxx/hermes-agent`, branch `fix/acp-mcp-embedded-resource-images`). On
+    older cores lacking that option, `antigravity_acp_profile()` sets
+    `supports_vision_tool_messages=False` to fall back cleanly to auxiliary
+    vision (`zeyxx/hermes-agent#5`).
+  - **Paired live VM120 verification (`agy 1.6.7`, strict fail-closed `_on_foreign_tool`, `NO_PROCS` after run):**
+    - `results-root-verify/embedded.json` (new core + new plugin, `image_input_mode: native`): `SUPPORTS_VISION_TOOL_MESSAGES=true`, `BRIDGE_IMAGE_ENCODING="embedded_resource"`, `EMBEDDED_RESOURCE_BLOCKS=1`, `RAW_IMAGE_BLOCKS=0`, `NATIVE_VISION_CALLS=1`, `AUX_VISION_CALLS=0`, `FOREIGN_TOOL_CALLS=0`, `EXACT_MATCH=true`, `VISIBLE_LEN=6`, `ELAPSED_S=9.4`.
+    - `results-root-verify/fallback-2p.json` (PR `#5` `ea7cc593` + new plugin, `image_input_mode: native`, `MAX_PROMPTS=2`): `SUPPORTS_VISION_TOOL_MESSAGES=false`, `NATIVE_VISION_CALLS=0`, `AUX_VISION_CALLS=1`, `FOREIGN_TOOL_CALLS=0`, `PROMPT_WRITES=2`, `EXACT_MATCH=true`, `VISIBLE_LEN=6`, `ELAPSED_S=14.31`.
 - **`zeyxx/hermes-agent#5` (auxiliary vision) is not blocked by `#112`.** Lane
   A passed on both `agy 1.6.1` and `agy 1.6.7`.
 

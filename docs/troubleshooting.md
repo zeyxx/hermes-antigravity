@@ -94,14 +94,16 @@ on native gated tools.
 Unlike HTTP providers (which return a context-length error and trigger Hermes
 compaction), `agent/acp_client.py:_format_messages_as_prompt` flattens the
 transcript into one text block without a total size cap. On long sessions,
-`agy 1.6.7` can replace part of the prompt with `<truncated N bytes>` and end
-the turn normally, hiding the latest request from the model.
+`agy 1.6.7` silently tail-truncates past **191,585 UTF-8 bytes** (dropping the
+latest prompt tail with `<truncated N bytes>` and `stopReason=end_turn`).
 
 - Do not confuse this marker with `[truncated N bytes]` (square brackets),
   which Hermes's MCP bridge emits only on tool text outputs above 8 MiB
   (`agent/acp_mcp_bridge.py:30,379-381`).
-- Workaround: compact the session, open a fresh session, or switch to an HTTP
-  provider for very long transcripts. See
+- Fix: paired cores exposing `AcpOptions.max_prompt_bytes` enforce the plugin's
+  `150_000`-byte cap (`ACPPromptTooLargeError` → byte-scored compaction).
+- Workaround on older cores: compact the session, open a fresh session, or
+  switch to an HTTP provider for very long transcripts. See
   [2026-12-31 exceptions](measurements/2026-12-31-agy-167-exceptions.md).
 
 ## Native vision aborted on `list_resources` (`#112`)
@@ -115,12 +117,18 @@ ACP agent tried to execute a native tool outside the Hermes MCP bridge: list_res
 
 Even when a diagnostic probe allows that single `list_resources` call through
 (it targets `bridge.server_name` and completes in `3.17 ms` without sending
-`resources/list` to `ParkedMcpServer._rpc`), `gemini-4-hydrogen` still fails to
-return the image code (`EXACT_MATCH=false`, `CONTAINS_CODE=false`,
-`VISIBLE_LEN=643`). Keep the fail-closed foreign-tool tripwire intact; use
-auxiliary vision (`zeyxx/hermes-agent#5`, `session/prompt` image blocks), which
-passed on both `agy 1.6.1` and `agy 1.6.7`. See
-[2026-12-31 exceptions](measurements/2026-12-31-agy-167-exceptions.md).
+`resources/list` to `ParkedMcpServer._rpc`), bare MCP `image` blocks still fail
+(`EXACT_MATCH=false`, `CONTAINS_CODE=false`, `VISIBLE_LEN=643`). Converting the
+same PNG payload to an MCP `EmbeddedResource` (`type: "resource"`,
+`blob: <base64>`) succeeds in `9.15 s` with `EXACT_MATCH=true` and **`0`**
+`list_resources` calls.
+
+- Keep the fail-closed foreign-tool tripwire intact.
+- Fix: paired cores exposing `AcpOptions.bridge_image_encoding="embedded_resource"`
+  fix native `vision_analyze` end-to-end; on older cores, the plugin sets
+  `supports_vision_tool_messages=False` so Hermes falls back to auxiliary
+  vision (`zeyxx/hermes-agent#5`, `PASS` on `1.6.1` and `1.6.7`). See
+  [2026-12-31 exceptions](measurements/2026-12-31-agy-167-exceptions.md).
 
 ## Where to look
 
