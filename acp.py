@@ -618,7 +618,7 @@ class AntigravityACPProfile(ProviderProfile):
         }
 
     def account_usage_policy(self) -> dict[str, Any]:
-        """Query account quotas only on explicit user demand and show all windows."""
+        """Query quotas on demand, show low-only chips, and report in /status."""
         return {
             "fetch_mode": "on_demand",
             "display_mode": "low_only",
