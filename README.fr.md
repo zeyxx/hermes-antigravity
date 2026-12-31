@@ -152,14 +152,16 @@ Le pont déclare explicitement son périmètre dans
   autoritatif).
 - **Conditionnel :** `ANTIGRAVITY_ACP_MODE` et
   `ANTIGRAVITY_ACP_THOUGHT_LEVEL` ne s'appliquent que si la session les
-  annonce. Les demandes de permission natives `agy` sont annulées dans les
-  sessions pont ; hors pont, `ANTIGRAVITY_ACP_PERMISSION=allow-once` sélectionne
-  une option `allow_once` proposée uniquement (`allow_always` jamais
-  sélectionné).
+  annonce. L'image en entrée n'est transmise que par le pont MCP du cœur
+  appairé, si la session annonce `promptCapabilities.image` et qu'un modèle
+  apte est sélectionné ; le chemin sans pont reste texte seulement. Les
+  demandes de permission natives `agy` sont annulées dans les sessions pont ;
+  hors pont, `ANTIGRAVITY_ACP_PERMISSION=allow-once` sélectionne une option
+  `allow_once` proposée uniquement (`allow_always` jamais sélectionné).
 - **Non fourni :** les tours d'agent Hermes gardent les providers `acp://` non
-  streamés (les appels directs `stream=True` streament) ; image en entrée,
-  `session/load` / `session/resume`, `session/cancel`, la capacité terminal ACP
-  et les slash commands ne sont pas pris en charge.
+  streamés (les appels directs `stream=True` streament) ; `session/load` /
+  `session/resume`, `session/cancel`, la capacité terminal ACP et les slash
+  commands ne sont pas pris en charge.
 
 Voir [Compatibilité](docs/compatibility.md) pour la matrice complète et
 [Dépannage](docs/troubleshooting.md) pour le diagnostic.

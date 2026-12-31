@@ -54,10 +54,12 @@ Google Antigravity service
 - Hermes resolves `ANTIGRAVITY_ACP_COMMAND` and `ANTIGRAVITY_ACP_ARGS` at launch;
   the profile's own discovery/setup reads them through the SDK's declared-env
   reader (`optional_env`). The SDK also forwards the declared
-  `DBUS_SESSION_BUS_ADDRESS` to this provider's process when available. That
-  address is not a credential, but it can give `agy` access to an unlocked
-  keyring. It does not change other providers' environment policies.
-  The plugin does not pass credential values to `agy` directly.
+  `DBUS_SESSION_BUS_ADDRESS` and the opt-in `AGY_CLI_FORCE_FILE_TOKEN_STORAGE`
+  flag to this provider's process when available. The address is not a
+  credential, but it can give `agy` access to an unlocked keyring; the flag only
+  tells `agy` to use its own existing file-backed token store when the child
+  has no SSH session markers. SSH markers (including sockets/agents), other
+  providers and credential values are never forwarded by the plugin.
 
 ## Consequences of the seam
 

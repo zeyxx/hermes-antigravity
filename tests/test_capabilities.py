@@ -51,6 +51,19 @@ def test_declared_env_vars_are_registered_on_the_profile():
     assert not missing, f"env vars declared in capabilities.json but not on the profile: {sorted(missing)}"
 
 
+def test_image_input_declaration_is_conditional_on_bridge_and_peer_capability():
+    feature = _declaration()["features"]["image_input"]
+    assert feature["status"] == "conditional"
+    requires = feature["requires"].lower()
+    note = feature["note"].lower()
+    assert "bridge" in requires
+    assert "promptcapabilities.image" in requires
+    assert "model" in requires
+    assert "non-bridge" in note
+    assert "text" in note
+    assert "promptcapabilities.image" in note
+
+
 def test_capabilities_tool_prints_the_same_declaration():
     done = subprocess.run(
         [sys.executable, str(ROOT / "tools" / "capabilities.py"), "--json"],

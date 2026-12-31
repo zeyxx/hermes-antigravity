@@ -56,6 +56,13 @@ setups, check the address source for the selected profile. An unlocked keyring
 on that bus can be accessed by `agy`. Never copy credential files into the
 plugin or paste tokens into an issue.
 
+If the interactive sign-in ran over SSH, `agy` may have written its token to
+its file store while a gateway child without SSH markers tries the OS keyring.
+Set `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true` for that profile (the plugin
+declares and forwards this opt-in) so `agy acp` reads the same existing file
+store. Do not forward SSH variables, copy credential files, or re-authenticate
+when the existing session is healthy.
+
 ## Gateway does not pick up a config/plugin change
 
 Restart the gateway from a normal shell or service manager. Do not attempt to

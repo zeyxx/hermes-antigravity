@@ -15,3 +15,5 @@ optional_env:
   - ANTIGRAVITY_ACP_THOUGHT_LEVEL
   - ANTIGRAVITY_ACP_PERMISSION
   - DBUS_SESSION_BUS_ADDRESS
+  # Opt-in: let agy use its existing file-backed token store without SSH markers.
+  - AGY_CLI_FORCE_FILE_TOKEN_STORAGE
