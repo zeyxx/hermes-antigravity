@@ -1048,3 +1048,47 @@ def test_stream_uses_core_streaming_and_usage_when_available():
     assert text == "bonjour"
     usage_chunks = [chunk.usage for chunk in chunks if getattr(chunk, "usage", None)]
     assert usage_chunks and usage_chunks[-1].total_tokens == 14
+
+
+def test_profile_gates_vision_tool_messages_and_acp_options_on_core_capabilities():
+    if not _ACP_AVAILABLE:
+        return
+    # Simulate a paired core without bridge_image_encoding or max_prompt_bytes (e.g. 30df7891).
+    legacy_acp_fields = {"mcp_bridge", "session_meta", "bridge_tool_timeout", "bridge_workspace_files"}
+    legacy_profile_fields = {"supports_vision_tool_messages"}
+    with (
+        patch.object(_acp, "_acp_field_names", return_value=legacy_acp_fields),
+        patch.object(_acp, "_profile_field_names", return_value=legacy_profile_fields),
+    ):
+        legacy_profile = _acp.antigravity_acp_profile()
+    assert legacy_profile.supports_vision_tool_messages is False
+
+    # Simulate a core that exposes both bridge_image_encoding and max_prompt_bytes.
+    seen_kwargs: dict = {}
+
+    def fake_acp_options(**kwargs):
+        seen_kwargs.update(kwargs)
+        return SimpleNamespace(**kwargs)
+
+    modern_acp_fields = legacy_acp_fields | {"max_prompt_bytes", "bridge_image_encoding"}
+    with (
+        patch.object(_acp, "_acp_field_names", return_value=modern_acp_fields),
+        patch.object(_acp, "_profile_field_names", return_value=legacy_profile_fields),
+        patch.object(_acp, "AcpOptions", side_effect=fake_acp_options),
+    ):
+        modern_profile = _acp.antigravity_acp_profile()
+    assert seen_kwargs["max_prompt_bytes"] == 150_000
+    assert "bridge_image_encoding" not in seen_kwargs
+    assert modern_profile.supports_vision_tool_messages is False
+
+
+def test_acp_options_falls_back_on_hermes_110_without_bridge_fields():
+    if not _ACP_AVAILABLE:
+        return
+    with (
+        patch.object(_acp, "_acp_field_names", return_value={"env", "select_model", "timeout"}),
+        patch.object(_acp, "_profile_field_names", return_value=set()),
+    ):
+        profile = _acp.antigravity_acp_profile()
+    assert profile.acp_options.mcp_bridge is False
+    assert profile.process_args == ("acp",)

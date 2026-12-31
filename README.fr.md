@@ -171,8 +171,12 @@ Le pont déclare explicitement son périmètre dans
   `ANTIGRAVITY_ACP_THOUGHT_LEVEL` ne s'appliquent que si la session les
   annonce. L'image en entrée n'est transmise que par le pont MCP du cœur
   appairé, si la session annonce `promptCapabilities.image` et qu'un modèle
-  apte est sélectionné ; le chemin sans pont reste texte seulement. Les
-  demandes de permission natives `agy` sont annulées dans les sessions pont ;
+  apte est sélectionné ; le chemin sans pont ne transmet que du texte. Les
+  images de l’outil `vision_analyze` sont traitées par la vision auxiliaire
+  d’Hermes ; le module n’active pas les résultats d’image natifs du pont MCP.
+  Le cœur appairé limite aussi les requêtes ACP à 150 000 octets UTF-8 avant
+  de les transmettre à `agy`. Les demandes de permission natives `agy` sont
+  annulées dans les sessions avec pont ;
   hors pont, `ANTIGRAVITY_ACP_PERMISSION=allow-once` sélectionne une option
   `allow_once` proposée uniquement (`allow_always` jamais sélectionné).
 - **Non fourni :** les tours d'agent Hermes gardent les providers `acp://` non
