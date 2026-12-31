@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from unittest.mock import patch
 
 import acp as _acp
@@ -99,7 +99,7 @@ def test_parse_agy_usage_payload_maps_all_dynamic_groups():
     assert usage.windows[0].label == "Gemini Models (weekly)"
     assert usage.windows[0].used_percent == 28.7
     assert usage.windows[0].scope == "model"
-    assert usage.windows[0].reset_at == datetime(2026, 12, 31, 1, 24, 2, tzinfo=UTC).timestamp()
+    assert usage.windows[0].reset_at == datetime(2026, 12, 31, 1, 24, 2, tzinfo=timezone.utc).timestamp()
     assert usage.windows[1].label == "Gemini Models (5h)"
     assert usage.windows[1].used_percent == 2.7
     assert usage.windows[2].label == "Claude and GPT models (weekly)"
@@ -129,7 +129,7 @@ def test_parse_agy_usage_handles_new_group_and_edge_values():
     usage = _acp.parse_agy_usage_payload(raw, provider="antigravity-acp", fetched_at=100.0)
     assert usage.unavailable_reason == ""
     assert [(w.label, w.used_percent, w.reset_at) for w in usage.windows] == [
-        ("Experimental Pool (daily)", 0.0, datetime(2026, 12, 31, 1, 0, 0, tzinfo=UTC).timestamp()),
+        ("Experimental Pool (daily)", 0.0, datetime(2026, 12, 31, 1, 0, 0, tzinfo=timezone.utc).timestamp()),
         ("Experimental Pool (5h)", 100.0, None),
         ("Experimental Pool (weekly)", None, None),
         ("Experimental Pool (Fallback Label)", None, None),

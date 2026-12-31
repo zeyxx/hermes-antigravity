@@ -30,7 +30,7 @@ import shutil
 import subprocess
 import time
 from dataclasses import fields as _dataclass_fields
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from types import MethodType, SimpleNamespace
 from typing import Any
 
@@ -692,7 +692,7 @@ def _parse_reset_time(raw: Any) -> float | None:
     except ValueError:
         return None
     if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=UTC)
+        parsed = parsed.replace(tzinfo=timezone.utc)
     return parsed.timestamp()
 
 

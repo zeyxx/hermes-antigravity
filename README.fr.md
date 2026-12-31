@@ -119,6 +119,23 @@ défaut de l'agent. Seules les valeurs annoncées par la session ACP sont
 appliquées. Sur un core plus ancien la commande est absente et les variables
 d'environnement restent le seul réglage.
 
+### Quotas de compte
+
+Distinctement de la remontée d'usage en jetons par complétion
+(`usage_reporting`), ce plugin expose les fenêtres de quota du compte dans
+`/status` et sous forme de puces de quota bas à la demande
+(`fetch_mode="on_demand"`, `display_mode="low_only"`, `show_in_status=True`).
+
+- Requiert le CLI officiel `agy` installé, connecté et compatible avec
+  `agy usage --json`.
+- S'exécute avec l'environnement enfant ACP filtré du profil (délai de `20 s`,
+  aucun appel OAuth direct) et n'affiche jamais la sortie brute du CLI en cas
+  d'erreur.
+- Si le CLI est absent, ne supporte pas `agy usage --json`, n'est pas connecté
+  ou n'atteint pas son magasin de jetons dans cet environnement, les quotas de
+  compte affichent un motif d'indisponibilité sans affecter l'usage par
+  complétion.
+
 ## Frontière de sécurité
 
 - Aucun identifiant n'est stocké, lu ou rafraîchi par ce plugin.
