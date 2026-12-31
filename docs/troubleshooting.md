@@ -89,6 +89,39 @@ that wall, but a gated native `agy` edit/shell action can fail. Keep the
 Hermes tool path available; track the upstream permission issue before relying
 on native gated tools.
 
+## Context truncated silently (`<truncated N bytes>`)
+
+Unlike HTTP providers (which return a context-length error and trigger Hermes
+compaction), `agent/acp_client.py:_format_messages_as_prompt` flattens the
+transcript into one text block without a total size cap. On long sessions,
+`agy 1.6.7` can replace part of the prompt with `<truncated N bytes>` and end
+the turn normally, hiding the latest request from the model.
+
+- Do not confuse this marker with `[truncated N bytes]` (square brackets),
+  which Hermes's MCP bridge emits only on tool text outputs above 8 MiB
+  (`agent/acp_mcp_bridge.py:30,379-381`).
+- Workaround: compact the session, open a fresh session, or switch to an HTTP
+  provider for very long transcripts. See
+  [2026-12-31 exceptions](measurements/2026-12-31-agy-167-exceptions.md).
+
+## Native vision aborted on `list_resources` (`#112`)
+
+With `agent.image_input_mode: native` on `agy 1.6.7`, `vision_analyze` can fail
+after returning `image/png` through the MCP bridge with:
+
+```text
+ACP agent tried to execute a native tool outside the Hermes MCP bridge: list_resources (Run list_resources)
+```
+
+Even when a diagnostic probe allows that single `list_resources` call through
+(it targets `bridge.server_name` and completes in `3.17 ms` without sending
+`resources/list` to `ParkedMcpServer._rpc`), `gemini-4-hydrogen` still fails to
+return the image code (`EXACT_MATCH=false`, `CONTAINS_CODE=false`,
+`VISIBLE_LEN=643`). Keep the fail-closed foreign-tool tripwire intact; use
+auxiliary vision (`zeyxx/hermes-agent#5`, `session/prompt` image blocks), which
+passed on both `agy 1.6.1` and `agy 1.6.7`. See
+[2026-12-31 exceptions](measurements/2026-12-31-agy-167-exceptions.md).
+
 ## Where to look
 
 - Plugin tests/boundary: `python3 tools/run_tests.py`,
