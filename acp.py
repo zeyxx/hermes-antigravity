@@ -66,6 +66,11 @@ _ANTIGRAVITY_NATIVE_TOOLS = (
     "swarm_wait",
 )
 _MCP_MAX_OUTPUT_BYTES = 256 * 1024
+# Measured agy 1.6.7 silent tail-truncation cutoff: 191,585 UTF-8 bytes kept
+# in both 200,000-byte and 400,000-byte synthetic session/prompt probes (2026-12-31).
+# Cap at 150,000 bytes (~21.7% headroom) so Hermes triggers byte-scored compaction
+# before agy silently drops the tail of the flattened transcript.
+_MAX_PROMPT_BYTES = 150_000
 _BRIDGE_AGENT_NAME = "hermes-bridge"
 _BRIDGE_AGENT_FILE = f".agents/agents/{_BRIDGE_AGENT_NAME}/agent.md"
 _BRIDGE_AGENT_DOC = """---
@@ -84,6 +89,13 @@ Use only the MCP bridge tools exposed for this Hermes session. Native CLI tools 
 def _acp_field_names() -> set[str]:
     try:
         return {field.name for field in _dataclass_fields(AcpOptions)}
+    except TypeError:
+        return set()
+
+
+def _profile_field_names() -> set[str]:
+    try:
+        return {field.name for field in _dataclass_fields(ProviderProfile)}
     except TypeError:
         return set()
 
@@ -117,6 +129,12 @@ def _acp_options() -> AcpOptions:
         kwargs["bridge_tool_timeout"] = 170.0
     if "bridge_workspace_files" in available:
         kwargs["bridge_workspace_files"] = {_BRIDGE_AGENT_FILE: _BRIDGE_AGENT_DOC}
+    if "max_prompt_bytes" in available:
+        kwargs["max_prompt_bytes"] = _MAX_PROMPT_BYTES
+    if "bridge_image_encoding" in available:
+        # agy 1.6.7 drops bare MCP tools/call image blocks (#112) but inlines
+        # MCP EmbeddedResource blocks cleanly (EXACT_MATCH=true, 0 list_resources).
+        kwargs["bridge_image_encoding"] = "embedded_resource"
     return AcpOptions(**kwargs)
 
 
@@ -754,6 +772,14 @@ def parse_agy_usage_payload(raw_text: str, *, provider: str, fetched_at: float) 
 
 def antigravity_acp_profile() -> AntigravityACPProfile:
     """Fresh profile instance for ``antigravity-acp`` (alias ``agy-acp``)."""
+    extra: dict[str, Any] = {}
+    if (
+        "supports_vision_tool_messages" in _profile_field_names()
+        and "bridge_image_encoding" not in _acp_field_names()
+    ):
+        # Cores without embedded-resource MCP image encoding send bare image blocks
+        # that agy 1.6.7 drops (#112); fall back to auxiliary vision (session/prompt, PR #5).
+        extra["supports_vision_tool_messages"] = False
     return AntigravityACPProfile(
         name="antigravity-acp",
         aliases=("agy-acp",),
@@ -778,4 +804,5 @@ def antigravity_acp_profile() -> AntigravityACPProfile:
         auth_handler=antigravity_acp_auth_handler,
         use_builtin_acp=True,
         acp_options=_acp_options(),
+        **extra,
     )

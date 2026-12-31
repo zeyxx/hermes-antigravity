@@ -65,7 +65,7 @@
     },
     "tool_bridge": {
       "status": "supported",
-      "note": "The core Parked-MCP bridge exposes Hermes tools over a loopback MCP server and locks native CLI tools with the hermes-bridge custom agent; on cores without the bridge, prompt-text tool schemas and <tool_call>{...}</tool_call> JSON blocks remain the fallback. Unparseable <tool_call text is kept and warned."
+      "note": "The core Parked-MCP bridge exposes Hermes tools over a loopback MCP server and locks native CLI tools with the hermes-bridge custom agent; on cores without the bridge, prompt-text tool schemas and <tool_call>{...}</tool_call> JSON blocks remain the fallback. Unparseable <tool_call text is kept and warned. On agy 1.6.7, list_resources, read_resource, and manage_task remain exposed for any enabled non-browser MCP server (including with --include-default-customizations=false); Hermes keeps _on_foreign_tool fail-closed."
     },
     "subagent_delegation_events": {
       "status": "supported",
@@ -96,7 +96,12 @@
     "image_input": {
       "status": "conditional",
       "requires": "the paired core's MCP bridge (AcpOptions.mcp_bridge), a session advertising promptCapabilities.image, and an image-capable model",
-      "note": "With the bridge enabled, image parts are forwarded as ACP image blocks only when the session advertises promptCapabilities.image; otherwise they are omitted with a text note. The non-bridge plugin prompt renderer remains text-only. An auxiliary-provider vision call is not a claim of end-to-end native ACP vision."
+      "note": "With the bridge enabled, image parts are forwarded as ACP image blocks only when the session advertises promptCapabilities.image; otherwise they are omitted with a text note. For native vision_analyze tool results on agy 1.6.7 (#112), bare MCP image blocks fail while MCP embedded resources (AcpOptions.bridge_image_encoding='embedded_resource') pass with zero list_resources calls; on cores lacking bridge_image_encoding the profile sets supports_vision_tool_messages=False so Hermes falls back to auxiliary vision (session/prompt, PR #5). The non-bridge plugin prompt renderer remains text-only. An auxiliary-provider vision call is not a claim of end-to-end native ACP vision."
+    },
+    "prompt_size_guard": {
+      "status": "conditional",
+      "requires": "a paired core exposing AcpOptions.max_prompt_bytes",
+      "note": "agy 1.6.7 silently tail-truncates flattened session/prompt payloads past 191,585 UTF-8 bytes with stopReason=end_turn. When supported by the core, the plugin declares max_prompt_bytes=150000 (~21.7% margin) so Hermes raises ACPPromptTooLargeError and triggers byte-scored compaction before sending."
     },
     "slash_commands": {
       "status": "unsupported",
