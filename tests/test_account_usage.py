@@ -208,7 +208,7 @@ def test_fetch_account_usage_invokes_cli_with_scrubbed_env_and_converts():
     assert "SSH_CONNECTION" not in child_env, sorted(child_env)
     assert "OPENAI_API_KEY" not in child_env, sorted(child_env)
     assert recorded["kwargs"]["stdin"] is subprocess.DEVNULL
-    assert 0 < recorded["kwargs"]["timeout"] < 10.0
+    assert recorded["kwargs"]["timeout"] == 20.0
 
     snapshot = usage_snapshot("antigravity-acp", usage)
     assert snapshot.available is True
@@ -233,7 +233,7 @@ def test_fetch_account_usage_failure_modes_never_leak_raw_output():
 
     with (
         patch("acp.shutil.which", return_value="/usr/local/bin/agy"),
-        patch("acp.subprocess.run", side_effect=subprocess.TimeoutExpired(["agy", "usage", "--json"], 8.0)),
+        patch("acp.subprocess.run", side_effect=subprocess.TimeoutExpired(["agy", "usage", "--json"], 20.0)),
     ):
         timed_out = profile.fetch_account_usage()
     assert timed_out.windows == ()

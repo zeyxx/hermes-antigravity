@@ -667,7 +667,7 @@ class AntigravityACPProfile(ProviderProfile):
         return parse_agy_usage_payload(done.stdout or "", provider=self.name, fetched_at=fetched_at)
 
 
-_ACCOUNT_USAGE_TIMEOUT_SECONDS = 8.0
+_ACCOUNT_USAGE_TIMEOUT_SECONDS = 20.0
 
 
 def _unavailable_usage(provider: str, fetched_at: float, reason: str) -> AccountUsage:

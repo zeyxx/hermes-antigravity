@@ -26,7 +26,7 @@
     "account_usage": {
       "status": "conditional",
       "requires": "the official Antigravity CLI (agy) supports agy usage --json and is signed in",
-      "note": "Reports dynamic model-group quota windows through ProviderProfile.fetch_account_usage with fetch_mode=on_demand, display_mode=low_only, and show_in_status=True; uses the scrubbed profile environment with an 8 s timeout and never echoes raw CLI output on failure."
+      "note": "Reports dynamic model-group quota windows through ProviderProfile.fetch_account_usage with fetch_mode=on_demand, display_mode=low_only, and show_in_status=True; uses the scrubbed profile environment with a 20 s timeout and never echoes raw CLI output on failure."
     },
     "streaming_direct": {
       "status": "supported",
