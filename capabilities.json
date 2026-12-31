@@ -6,7 +6,7 @@
   "paired_core": {
     "repository": "zeyxx/hermes-agent",
     "branch": "talaria/dev",
-    "commit": "30df7891e38428a90dbe47335fbdb431c973c5b6",
+    "commit": "6e3dbfd79d306a1455a348cdeba5541e90877458",
     "upstream_base": "064c0c9df2d1df27a813b5978bcd11fd757dcb2d"
   },
   "scope": "Capabilities of the bridge between Hermes Agent and the official Antigravity CLI (agy acp): this plugin plus the Hermes ACP client/core seam it relies on. A supported feature is implemented; a conditional feature depends on what agy advertises or an explicit opt-in; an unsupported feature is not provided and callers must not assume parity with another provider.",
@@ -96,7 +96,7 @@
     "image_input": {
       "status": "conditional",
       "requires": "the paired core's MCP bridge (AcpOptions.mcp_bridge), a session advertising promptCapabilities.image, and an image-capable model",
-      "note": "With the bridge enabled, image parts are forwarded as ACP image blocks only when the session advertises promptCapabilities.image; otherwise they are omitted with a text note. For native vision_analyze tool results on agy 1.6.7 (#112), bare MCP image blocks fail while MCP embedded resources (AcpOptions.bridge_image_encoding='embedded_resource') pass with zero list_resources calls; on cores lacking bridge_image_encoding the profile sets supports_vision_tool_messages=False so Hermes falls back to auxiliary vision (session/prompt, PR #5). The non-bridge plugin prompt renderer remains text-only. An auxiliary-provider vision call is not a claim of end-to-end native ACP vision."
+      "note": "With the bridge enabled, image inputs are forwarded as ACP image blocks only when the session advertises promptCapabilities.image; otherwise they are omitted with a text note. The plugin routes vision_analyze through Hermes auxiliary vision and does not enable native MCP image results: on agy 1.6.7, embedded resources can work but do not reliably avoid foreign tool calls or incorrect replies (#112). The foreign-tool guard remains fail-closed. The non-bridge prompt renderer is text-only; auxiliary vision is not end-to-end native ACP vision."
     },
     "prompt_size_guard": {
       "status": "conditional",

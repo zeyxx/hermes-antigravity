@@ -1078,8 +1078,8 @@ def test_profile_gates_vision_tool_messages_and_acp_options_on_core_capabilities
     ):
         modern_profile = _acp.antigravity_acp_profile()
     assert seen_kwargs["max_prompt_bytes"] == 150_000
-    assert seen_kwargs["bridge_image_encoding"] == "embedded_resource"
-    assert modern_profile.supports_vision_tool_messages is True
+    assert "bridge_image_encoding" not in seen_kwargs
+    assert modern_profile.supports_vision_tool_messages is False
 
 
 def test_acp_options_falls_back_on_hermes_110_without_bridge_fields():

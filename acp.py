@@ -131,10 +131,6 @@ def _acp_options() -> AcpOptions:
         kwargs["bridge_workspace_files"] = {_BRIDGE_AGENT_FILE: _BRIDGE_AGENT_DOC}
     if "max_prompt_bytes" in available:
         kwargs["max_prompt_bytes"] = _MAX_PROMPT_BYTES
-    if "bridge_image_encoding" in available:
-        # agy 1.6.7 drops bare MCP tools/call image blocks (#112) but inlines
-        # MCP EmbeddedResource blocks cleanly (EXACT_MATCH=true, 0 list_resources).
-        kwargs["bridge_image_encoding"] = "embedded_resource"
     return AcpOptions(**kwargs)
 
 
@@ -773,12 +769,9 @@ def parse_agy_usage_payload(raw_text: str, *, provider: str, fetched_at: float) 
 def antigravity_acp_profile() -> AntigravityACPProfile:
     """Fresh profile instance for ``antigravity-acp`` (alias ``agy-acp``)."""
     extra: dict[str, Any] = {}
-    if (
-        "supports_vision_tool_messages" in _profile_field_names()
-        and "bridge_image_encoding" not in _acp_field_names()
-    ):
-        # Cores without embedded-resource MCP image encoding send bare image blocks
-        # that agy 1.6.7 drops (#112); fall back to auxiliary vision (session/prompt, PR #5).
+    if "supports_vision_tool_messages" in _profile_field_names():
+        # agy 1.6.7 can fail even with embedded MCP images (#112). Core support
+        # for the encoding does not qualify the CLI; keep auxiliary vision.
         extra["supports_vision_tool_messages"] = False
     return AntigravityACPProfile(
         name="antigravity-acp",
